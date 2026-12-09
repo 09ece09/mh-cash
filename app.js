@@ -1603,7 +1603,7 @@
   function reminderText(party) {
     const balance = balanceOf(party);
     const dueAmount = balance < 0 ? roundMoney(Math.abs(balance)) : 0;
-    return `আপনার কাছে ₹${dueAmount} টাকা বাকি আছে।\n\nসম্ভব হলে টাকাটা দিয়ে দিলে ভালো হয়।\n\nধন্যবাদ।\n\nডাঃ আনেসুর রহমান`;
+    return `আপনার কাছে ₹${dueAmount} টাকা বাকি আছে।\n\nসম্ভব হলে টাকাটা দিয়ে দিলে ভালো হয়।\n\nধন্যবাদ।\n\nM.H Chocolate Shop\nPhone: 6296609958`;
   }
 
   /* ===================== ACTIONS & EVENTS ===================== */
