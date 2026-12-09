@@ -1,0 +1,1161 @@
+(function () {
+  "use strict";
+
+  const SHOP_BASE_URL = "https://09ece09.github.io/mh-chocolate-shop/";
+  const SHOP_CART_JS_URL = SHOP_BASE_URL + "js/cart.js";
+
+  const SHOP_INFO = {
+    name: "M.H Chocolate Shop",
+    phone: "6296609958",
+    email: "hazrat9647@gmail.com",
+    address: "Ratanpur, Near Ratanpur More / ATM, P.O. Sagardighi, P.S. Sagardighi, District Murshidabad, West Bengal — 742226, India.",
+    gps: '24°16\'45.8"N, 88°03\'15.4"E'
+  };
+
+  const FALLBACK_PRODUCTS = [
+    { id: "p1", name: "Tok Jhal Chocolate (150 pcs)", price: 120, stock: 2, category: "Jars", image: "assets/images/p1.jpg", description: "Spiced chocolate bites, packed 150 pieces to a jar." },
+    { id: "p2", name: "Pate Labu Chocolate (175 pcs)", price: 120, stock: 5, category: "Jars", image: "assets/images/p2.jpg", description: "Pumpkin-kissed chocolate, 175 pieces per jar." },
+    { id: "p3", name: "Doi Motka Chocolate (150 pcs)", price: 120, stock: 1, category: "Jars", image: "assets/images/p3.jpg", description: "Creamy yogurt-style chocolate, 150 pieces in a jar." },
+    { id: "p4", name: "Frutle Jelly Chocolate (150 pcs)", price: 120, stock: 5, category: "Jelly", image: "assets/images/p4.jpg", description: "Fruit jelly centers wrapped in chocolate, 150 pieces." },
+    { id: "p5", name: "Tulse Jelly (smoll)", price: 45, stock: 3, category: "Jelly", image: "assets/images/p5.jpg", description: "Small tulsi jelly sweets." },
+    { id: "p6", name: "Mint Fresh (100 pcs)", price: 120, stock: 3, category: "Candy", image: "assets/images/p6.jpg", description: "Cool mint chocolates, 100 pieces." },
+    { id: "p7", name: "Tik Tik (100 pcs)", price: 150, stock: 1, category: "Candy", image: "assets/images/p7.jpg", description: "Crunchy bite-size chocolates, 100 pieces." },
+    { id: "p8", name: "Fan + Candy (12 pcs)", price: 45, stock: 5, category: "Combo", image: "assets/images/p8.jpg", description: "A small fan packed with candies, 12 pieces." },
+    { id: "p9", name: "Dairy Roll (5/-)", price: 120, stock: 15, category: "Bars", image: "assets/images/p9.jpg", description: "Chocolate flavoured wafer rolls." },
+    { id: "p10", name: "Cara Star (31 pcs)", price: 120, stock: 7, category: "Candy", image: "assets/images/p10.jpg", description: "Star-shaped sweets, 31 pieces." },
+    { id: "p11", name: "Choco Moco", price: 120, stock: 26, category: "Chocolate", image: "assets/images/p11.jpg", description: "Rich cocoa chocolate." }
+  ];
+
+  let products = [];
+  let productsLoaded = false;
+  let productsLoading = false;
+  let productsSourceLabel = "";
+  let mounted = false;
+
+  let draft = createFreshDraft();
+
+  function bridge() {
+    return window.MHCashBridge || null;
+  }
+
+  function esc(val) {
+    return bridge() ? bridge().esc(val) : String(val == null ? "" : val).replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[c]);
+  }
+
+  function roundMoney(v) {
+    return Math.round((Number(v) || 0) * 100) / 100;
+  }
+
+  function fmtNum(v) {
+    return (Number(v) || 0).toFixed(2);
+  }
+
+  function fmtInr(v) {
+    if (bridge()) return bridge().money(v);
+    return "₹" + fmtNum(Math.abs(v));
+  }
+
+  function generateInvoiceNumber() {
+    const now = new Date();
+    const ym = String(now.getFullYear()) + String(now.getMonth() + 1).padStart(2, "0");
+    const rand = Math.random().toString(16).slice(2, 8).toUpperCase().padEnd(6, "0");
+    return "INV-" + ym + "-" + rand;
+  }
+
+  function formatDateParts(isoOrDate) {
+    const d = isoOrDate ? new Date(isoOrDate) : new Date();
+    const dd = String(d.getDate()).padStart(2, "0");
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const yyyy = d.getFullYear();
+    const hh = String(d.getHours()).padStart(2, "0");
+    const min = String(d.getMinutes()).padStart(2, "0");
+    const ss = String(d.getSeconds()).padStart(2, "0");
+    return {
+      dateStr: dd + "/" + mm + "/" + yyyy,
+      timeStr: hh + ":" + min + ":" + ss
+    };
+  }
+
+  function createFreshDraft() {
+    const now = new Date();
+    const parts = formatDateParts(now);
+    return {
+      invoiceNo: generateInvoiceNumber(),
+      createdAt: now.toISOString(),
+      dateStr: parts.dateStr,
+      timeStr: parts.timeStr,
+      customerId: "",
+      customerName: "",
+      customerPhone: "",
+      customerAddress: "",
+      previousDue: 0,
+      items: [],
+      extraDiscount: 0,
+      paidAmount: 0,
+      paymentMethod: "Cash",
+      savedBillId: null
+    };
+  }
+
+  function resolveProductImage(img) {
+    if (!img || typeof img !== "string") return "";
+    const trimmed = img.trim();
+    if (!trimmed) return "";
+    if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith("data:")) return trimmed;
+    return SHOP_BASE_URL + trimmed.replace(/^\/+/, "");
+  }
+
+  function parseVariantFromName(name, category) {
+    const match = String(name || "").match(/\(([^)]+)\)/);
+    if (match && match[1]) return match[1].trim();
+    return category || "Standard";
+  }
+
+  function normalizeProduct(raw, idx) {
+    if (!raw || !raw.name) return null;
+    const name = String(raw.name).trim();
+    return {
+      id: String(raw.id || ("prod_" + idx)),
+      name,
+      variant: raw.variant ? String(raw.variant).trim() : parseVariantFromName(name, raw.category),
+      category: raw.category ? String(raw.category).trim() : "",
+      price: Math.max(0, roundMoney(raw.price)),
+      stock: Number.isFinite(Number(raw.stock)) ? Number(raw.stock) : null,
+      image: resolveProductImage(raw.image || raw.img || ""),
+      description: raw.description ? String(raw.description).trim() : ""
+    };
+  }
+
+  function parseSeedFromCartJs(sourceText) {
+    const startIdx = sourceText.indexOf("var SEED");
+    if (startIdx < 0) return null;
+    const bracketStart = sourceText.indexOf("[", startIdx);
+    if (bracketStart < 0) return null;
+    let depth = 0;
+    let inString = false;
+    let quoteChar = "";
+    let escaped = false;
+    let bracketEnd = -1;
+    for (let i = bracketStart; i < sourceText.length; i++) {
+      const ch = sourceText[i];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === "\\") {
+          escaped = true;
+        } else if (ch === quoteChar) {
+          inString = false;
+        }
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        inString = true;
+        quoteChar = ch;
+      } else if (ch === "[") {
+        depth += 1;
+      } else if (ch === "]") {
+        depth -= 1;
+        if (depth === 0) {
+          bracketEnd = i;
+          break;
+        }
+      }
+    }
+    if (bracketEnd < 0) return null;
+    const arrayLiteral = sourceText.slice(bracketStart, bracketEnd + 1);
+    const jsonLike = arrayLiteral
+      .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+      .replace(/,\s*([}\]])/g, "$1");
+    const parsed = JSON.parse(jsonLike);
+    return Array.isArray(parsed) ? parsed : null;
+  }
+
+  async function loadShopProducts(forceRefresh) {
+    if (productsLoading) return;
+    if (productsLoaded && !forceRefresh) return;
+    productsLoading = true;
+    updateProductStatus("Loading M.H Chocolate Shop products…");
+
+    try {
+      // 1. Check shared origin localStorage from M.H Chocolate Shop admin if present
+      let fromLocal = null;
+      try {
+        const rawLocal = localStorage.getItem("mhcs_products");
+        if (rawLocal) {
+          const parsedLocal = JSON.parse(rawLocal);
+          if (Array.isArray(parsedLocal) && parsedLocal.length) fromLocal = parsedLocal;
+        }
+      } catch (e) {}
+
+      // 2. Fetch live catalog from https://09ece09.github.io/mh-chocolate-shop/js/cart.js
+      let fetchedList = null;
+      try {
+        const res = await fetch(SHOP_CART_JS_URL + "?t=" + Date.now(), { cache: "no-store" });
+        if (res.ok) {
+          const text = await res.text();
+          fetchedList = parseSeedFromCartJs(text);
+        }
+      } catch (e) {}
+
+      const chosen = fromLocal || fetchedList || FALLBACK_PRODUCTS;
+      products = chosen.map(normalizeProduct).filter(Boolean);
+      productsLoaded = true;
+      productsSourceLabel = fromLocal
+        ? "Synced from M.H Chocolate Shop"
+        : (fetchedList ? "Live from M.H Chocolate Shop" : "Offline M.H Chocolate Shop catalog");
+      updateProductStatus(products.length + " products · " + productsSourceLabel);
+    } catch (error) {
+      products = FALLBACK_PRODUCTS.map(normalizeProduct).filter(Boolean);
+      productsLoaded = true;
+      productsSourceLabel = "Offline M.H Chocolate Shop catalog";
+      updateProductStatus(products.length + " products · " + productsSourceLabel);
+    } finally {
+      productsLoading = false;
+      const prodInput = document.getElementById("bg-product-search");
+      if (prodInput && document.activeElement === prodInput) {
+        renderProductDropdown(prodInput.value);
+      }
+    }
+  }
+
+  function updateProductStatus(text) {
+    const el = document.getElementById("bg-product-status");
+    if (el) el.textContent = text;
+  }
+
+  function getSelectedCustomerDue(customerId) {
+    const b = bridge();
+    if (!b || !customerId) return 0;
+    const party = b.getPartyById(customerId);
+    if (!party) return 0;
+    const bal = b.balanceOf(party);
+    return bal < 0 ? roundMoney(Math.abs(bal)) : 0;
+  }
+
+  function computeTotals() {
+    let subtotal = 0;
+    let itemDiscountTotal = 0;
+    draft.items.forEach((item) => {
+      const price = Math.max(0, roundMoney(item.price));
+      const qty = Math.max(1, Math.floor(Number(item.qty) || 1));
+      const disc = Math.max(0, Math.min(roundMoney(item.discount), roundMoney(price * qty)));
+      const lineGross = roundMoney(price * qty);
+      subtotal = roundMoney(subtotal + lineGross);
+      itemDiscountTotal = roundMoney(itemDiscountTotal + disc);
+    });
+    const extraDiscount = Math.max(0, roundMoney(draft.extraDiscount));
+    const totalDiscount = Math.min(subtotal, roundMoney(itemDiscountTotal + extraDiscount));
+    const billTotal = Math.max(0, roundMoney(subtotal - totalDiscount));
+    const previousDue = Math.max(0, roundMoney(draft.previousDue));
+    const grandTotal = roundMoney(billTotal + previousDue);
+    const paidAmount = Math.max(0, roundMoney(draft.paidAmount));
+    const remainingDue = roundMoney(grandTotal - paidAmount);
+
+    return {
+      subtotal,
+      itemDiscountTotal,
+      extraDiscount,
+      discount: totalDiscount,
+      billTotal,
+      previousDue,
+      grandTotal,
+      paidAmount,
+      remainingDue
+    };
+  }
+
+  function buildBillSnapshot() {
+    const totals = computeTotals();
+    const parts = formatDateParts(draft.createdAt);
+    return {
+      id: draft.savedBillId || (bridge() ? bridge().makeId("bill") : "bill_" + Date.now()),
+      invoiceNo: draft.invoiceNo,
+      createdAt: draft.createdAt,
+      dateStr: parts.dateStr,
+      timeStr: parts.timeStr,
+      customerId: draft.customerId || "",
+      customerName: (draft.customerName || "").trim() || "Walk-in Customer",
+      customerPhone: (draft.customerPhone || "").trim(),
+      customerAddress: (draft.customerAddress || "").trim(),
+      items: draft.items.map((item) => {
+        const price = Math.max(0, roundMoney(item.price));
+        const qty = Math.max(1, Math.floor(Number(item.qty) || 1));
+        const discount = Math.max(0, Math.min(roundMoney(item.discount), roundMoney(price * qty)));
+        return {
+          id: item.id,
+          name: item.name,
+          variant: item.variant || "",
+          price,
+          qty,
+          discount,
+          amount: roundMoney(price * qty - discount)
+        };
+      }),
+      subtotal: totals.subtotal,
+      discount: totals.discount,
+      billTotal: totals.billTotal,
+      previousDue: totals.previousDue,
+      grandTotal: totals.grandTotal,
+      paidAmount: totals.paidAmount,
+      remainingDue: totals.remainingDue,
+      paymentMethod: draft.paymentMethod || "Cash"
+    };
+  }
+
+  function renderInvoiceMarkup(bill) {
+    const itemsRows = bill.items && bill.items.length
+      ? bill.items.map((item) => {
+          const lineAmt = roundMoney((Number(item.price) || 0) * (Number(item.qty) || 1) - (Number(item.discount) || 0));
+          return (
+            "<tr>" +
+              '<td class="inv-col-item">' + esc(item.name) +
+                (item.discount > 0 ? '<div class="inv-item-disc">Disc: -₹' + fmtNum(item.discount) + "</div>" : "") +
+              "</td>" +
+              '<td class="inv-col-qty">' + esc(item.qty) + "</td>" +
+              '<td class="inv-col-mrp">' + fmtNum(item.price) + "</td>" +
+              '<td class="inv-col-amt">' + fmtNum(lineAmt) + "</td>" +
+            "</tr>"
+          );
+        }).join("")
+      : '<tr><td colspan="4" class="inv-empty-row">No items added yet</td></tr>';
+
+    const savedLine = bill.discount > 0
+      ? '<div class="inv-saved-row"><span>Your Total Saved Amount:</span><span>' + fmtNum(bill.discount) + "</span></div>"
+      : "";
+
+    const remLabel = bill.remainingDue < 0 ? "Advance Credit:" : "Remaining Due:";
+
+    return (
+      '<article class="inv-sheet">' +
+        '<div class="inv-top-phone">Phone: ' + esc(SHOP_INFO.phone) + "</div>" +
+        '<div class="inv-shop-header">' +
+          '<h2 class="inv-shop-title"><span class="inv-square" aria-hidden="true">■</span> ' + esc(SHOP_INFO.name) + "</h2>" +
+          '<p class="inv-shop-addr">' + esc(SHOP_INFO.address) + "</p>" +
+          '<p class="inv-shop-gps">Business Name: ■ ' + esc(SHOP_INFO.name) + " GPS Coordinates: " + esc(SHOP_INFO.gps) + "</p>" +
+          '<p class="inv-shop-email">' + esc(SHOP_INFO.email) + "</p>" +
+        "</div>" +
+
+        '<div class="inv-meta-grid">' +
+          '<div class="inv-meta-left">' +
+            '<div class="inv-meta-label">Bill No:</div>' +
+            '<div class="inv-meta-val">' + esc(bill.invoiceNo) + "</div>" +
+          "</div>" +
+          '<div class="inv-meta-right">' +
+            '<div><strong>Date:</strong> ' + esc(bill.dateStr) + "</div>" +
+            '<div>' + esc(bill.timeStr) + "</div>" +
+          "</div>" +
+        "</div>" +
+
+        '<div class="inv-customer-block">' +
+          '<div><strong>Customer:</strong> ' + esc(bill.customerName || "Walk-in Customer") + "</div>" +
+          '<div><strong>Customer Mobile:</strong> ' + esc(bill.customerPhone || "—") + "</div>" +
+        "</div>" +
+
+        '<div class="inv-bill-heading">BILL</div>' +
+
+        '<table class="inv-table">' +
+          "<thead><tr>" +
+            '<th class="inv-col-item">Item</th>' +
+            '<th class="inv-col-qty">Qty</th>' +
+            '<th class="inv-col-mrp">MRP</th>' +
+            '<th class="inv-col-amt">Amount</th>' +
+          "</tr></thead>" +
+          "<tbody>" + itemsRows + "</tbody>" +
+        "</table>" +
+
+        '<div class="inv-totals">' +
+          '<div class="inv-total-line"><span>Subtotal:</span><span>' + fmtNum(bill.subtotal) + "</span></div>" +
+          '<div class="inv-total-line"><span>Discount:</span><span>(−) ' + fmtNum(bill.discount) + "</span></div>" +
+          '<div class="inv-total-line"><span>Previous Due:</span><span>' + fmtNum(bill.previousDue) + "</span></div>" +
+          '<div class="inv-divider"></div>' +
+          '<div class="inv-grand-line"><span>TOTAL AMOUNT:</span><span>' + fmtNum(bill.grandTotal) + "</span></div>" +
+          '<div class="inv-total-line"><span>Paid Amount (' + esc(bill.paymentMethod || "Cash") + "):</span><span>" + fmtNum(bill.paidAmount) + "</span></div>" +
+          '<div class="inv-total-line inv-due-line"><span>' + remLabel + "</span><span>" + fmtNum(Math.abs(bill.remainingDue)) + "</span></div>" +
+          savedLine +
+        "</div>" +
+
+        '<div class="inv-footer">' +
+          '<div class="inv-thanks">Thank You! Visit Again</div>' +
+          '<div class="inv-note">This is a computer generated invoice</div>' +
+        "</div>" +
+      "</article>"
+    );
+  }
+
+  function renderShell() {
+    const container = document.getElementById("bill-screen");
+    if (!container) return;
+
+    container.innerHTML =
+      '<div class="bg-layout">' +
+        '<div class="bg-main-col">' +
+          /* 1. Customer Selection Card */
+          '<section class="bg-card" aria-label="Customer selection">' +
+            '<div class="bg-card-head">' +
+              '<div><span class="bg-step-pill">STEP 1</span><h3>Customer Details</h3></div>' +
+              '<button class="bg-ghost-btn" type="button" id="bg-new-bill-btn">New Bill</button>' +
+            "</div>" +
+            '<div class="bg-combo" id="bg-customer-combo">' +
+              '<label class="bg-field-label" for="bg-customer-search">Search existing customer</label>' +
+              '<div class="bg-search-wrap">' +
+                '<input id="bg-customer-search" type="search" autocomplete="off" placeholder="Search by name, mobile, or address…">' +
+                '<button class="bg-clear-btn" id="bg-customer-clear" type="button" aria-label="Clear customer" hidden>×</button>' +
+              "</div>" +
+              '<div class="bg-dropdown" id="bg-customer-dropdown" role="listbox" hidden></div>' +
+            "</div>" +
+            '<div id="bg-customer-card-wrap"></div>' +
+          "</section>" +
+
+          /* 2. Product Selection Card */
+          '<section class="bg-card" aria-label="Product selection">' +
+            '<div class="bg-card-head">' +
+              '<div><span class="bg-step-pill">STEP 2</span><h3>Add Products</h3></div>' +
+              '<button class="bg-ghost-btn" type="button" id="bg-refresh-products">Sync Catalog</button>' +
+            "</div>" +
+            '<div class="bg-combo" id="bg-product-combo">' +
+              '<label class="bg-field-label" for="bg-product-search">Add Product (M.H Chocolate Shop)</label>' +
+              '<div class="bg-search-wrap">' +
+                '<input id="bg-product-search" type="search" autocomplete="off" placeholder="Search chocolate, jar, jelly, candy…">' +
+              "</div>" +
+              '<div class="bg-dropdown bg-product-dropdown" id="bg-product-dropdown" role="listbox" hidden></div>' +
+            "</div>" +
+            '<div class="bg-catalog-meta">' +
+              '<span id="bg-product-status">Loading M.H Chocolate Shop products…</span>' +
+              '<button class="bg-link-btn" type="button" id="bg-add-custom-item">+ Custom Item</button>' +
+            "</div>" +
+
+            /* 3. Bill Table */
+            '<div id="bg-items-wrap" class="bg-items-wrap"></div>' +
+          "</section>" +
+
+          /* 4 & 5. Calculation & Payment Card */
+          '<section class="bg-card" aria-label="Calculation and payment">' +
+            '<div class="bg-card-head">' +
+              '<div><span class="bg-step-pill">STEP 3</span><h3>Bill Summary &amp; Payment</h3></div>' +
+              '<span class="bg-inv-badge" id="bg-inv-badge"></span>' +
+            "</div>" +
+            '<div class="bg-calc-grid">' +
+              '<div class="bg-calc-box">' +
+                '<div class="bg-calc-row"><span>Subtotal</span><strong id="bg-calc-subtotal">₹0.00</strong></div>' +
+                '<div class="bg-calc-row bg-calc-input-row">' +
+                  '<label for="bg-extra-discount">Extra Discount (₹)</label>' +
+                  '<input id="bg-extra-discount" type="number" inputmode="decimal" min="0" step="any" value="0">' +
+                "</div>" +
+                '<div class="bg-calc-row"><span>Total Discount</span><strong class="text-green" id="bg-calc-discount">−₹0.00</strong></div>' +
+                '<div class="bg-calc-row"><span>Previous Due</span><strong class="text-red" id="bg-calc-prev-due">₹0.00</strong></div>' +
+                '<div class="bg-calc-row bg-calc-grand"><span>Grand Total</span><strong id="bg-calc-grand">₹0.00</strong></div>' +
+              "</div>" +
+
+              '<div class="bg-pay-box">' +
+                '<label class="bg-field-label" for="bg-payment-received">Payment Received (₹)</label>' +
+                '<input id="bg-payment-received" class="bg-pay-input" type="number" inputmode="decimal" min="0" step="any" placeholder="0">' +
+                '<div class="bg-quick-pay">' +
+                  '<button type="button" class="bg-chip-btn" data-bg-quickpay="full">Full Total</button>' +
+                  '<button type="button" class="bg-chip-btn" data-bg-quickpay="bill">Bill Only</button>' +
+                  '<button type="button" class="bg-chip-btn" data-bg-quickpay="zero">₹0 (Due)</button>' +
+                "</div>" +
+                '<label class="bg-field-label" for="bg-payment-method">Payment Method</label>' +
+                '<select id="bg-payment-method" class="bg-select">' +
+                  '<option value="Cash">Cash</option>' +
+                  '<option value="UPI">UPI</option>' +
+                  '<option value="Bank Transfer">Bank Transfer</option>' +
+                  '<option value="Other">Other</option>' +
+                "</select>" +
+                '<div class="bg-remaining-pill" id="bg-remaining-pill">' +
+                  '<span>Remaining Due</span>' +
+                  '<strong id="bg-calc-remaining">₹0.00</strong>' +
+                "</div>" +
+              "</div>" +
+            "</div>" +
+
+            /* 7. Action Buttons */
+            '<div class="bg-actions-bar">' +
+              '<button type="button" class="bg-act-btn bg-act-primary" data-bg-action="generate">Generate Bill</button>' +
+              '<button type="button" class="bg-act-btn bg-act-save" data-bg-action="save">Save Bill</button>' +
+              '<button type="button" class="bg-act-btn" data-bg-action="pdf">Download PDF</button>' +
+              '<button type="button" class="bg-act-btn" data-bg-action="print">Print Bill</button>' +
+              '<button type="button" class="bg-act-btn bg-act-share" data-bg-action="share">Share Bill</button>' +
+            "</div>" +
+          "</section>" +
+
+          /* 9. Bill History */
+          '<section class="bg-card" aria-label="Recent bills">' +
+            '<div class="bg-card-head">' +
+              '<div><span class="bg-step-pill">HISTORY</span><h3>Recent Bills</h3></div>' +
+              '<span class="bg-count-badge" id="bg-history-count">0</span>' +
+            "</div>" +
+            '<div id="bg-history-list" class="bg-history-list"></div>' +
+          "</section>" +
+        "</div>" +
+
+        /* 6. Live Invoice Preview Column */
+        '<aside class="bg-preview-col" id="bg-preview-section" aria-label="Live bill preview">' +
+          '<div class="bg-card bg-preview-card">' +
+            '<div class="bg-card-head">' +
+              '<div><span class="bg-step-pill">LIVE PREVIEW</span><h3>Invoice Preview</h3></div>' +
+              '<button class="bg-ghost-btn" type="button" data-bg-action="print">Print</button>' +
+            "</div>" +
+            '<div id="bg-live-preview" class="bg-live-preview"></div>' +
+          "</div>" +
+        "</aside>" +
+      "</div>";
+
+    bindEvents(container);
+    mounted = true;
+  }
+
+  function renderCustomerCard() {
+    const wrap = document.getElementById("bg-customer-card-wrap");
+    const clearBtn = document.getElementById("bg-customer-clear");
+    if (!wrap) return;
+
+    if (clearBtn) clearBtn.hidden = !(draft.customerId || draft.customerName);
+
+    if (draft.customerId) {
+      draft.previousDue = getSelectedCustomerDue(draft.customerId);
+      wrap.innerHTML =
+        '<div class="bg-cust-card">' +
+          '<div class="bg-cust-card-top">' +
+            '<div>' +
+              '<strong class="bg-cust-name">' + esc(draft.customerName) + "</strong>" +
+              '<span class="bg-cust-id">ID: ' + esc(draft.customerId) + "</span>" +
+            "</div>" +
+            '<span class="bg-cust-due-pill' + (draft.previousDue > 0 ? " is-due" : " is-clear") + '">' +
+              (draft.previousDue > 0 ? "Due: " + fmtInr(draft.previousDue) : "No Due") +
+            "</span>" +
+          "</div>" +
+          '<div class="bg-cust-meta">' +
+            '<span><strong>Mobile:</strong> ' + esc(draft.customerPhone || "Not added") + "</span>" +
+            '<span><strong>Address:</strong> ' + esc(draft.customerAddress || "Not added") + "</span>" +
+          "</div>" +
+        "</div>";
+    } else {
+      wrap.innerHTML =
+        '<div class="bg-walkin-grid">' +
+          '<label class="bg-mini-field"><span>Walk-in Name (optional)</span><input id="bg-walkin-name" type="text" maxlength="80" placeholder="Walk-in Customer" value="' + esc(draft.customerName) + '"></label>' +
+          '<label class="bg-mini-field"><span>Mobile (optional)</span><input id="bg-walkin-phone" type="tel" maxlength="16" placeholder="10-digit mobile" value="' + esc(draft.customerPhone) + '"></label>' +
+        "</div>";
+    }
+  }
+
+  function renderCustomerDropdown(query) {
+    const dd = document.getElementById("bg-customer-dropdown");
+    const b = bridge();
+    if (!dd || !b) return;
+    const q = String(query || "").trim().toLowerCase();
+    const list = b.getCustomers().filter((c) => {
+      if (!q) return true;
+      return (c.name || "").toLowerCase().includes(q) ||
+        (c.phone || "").toLowerCase().includes(q) ||
+        (c.address || c.village || "").toLowerCase().includes(q);
+    }).slice(0, 12);
+
+    if (!list.length) {
+      dd.innerHTML = '<div class="bg-dd-empty">No matching customers found. You can still enter walk-in details below.</div>';
+    } else {
+      dd.innerHTML = list.map((c) => {
+        const bal = b.balanceOf(c);
+        const due = bal < 0 ? roundMoney(Math.abs(bal)) : 0;
+        return (
+          '<button type="button" class="bg-dd-item" data-bg-pick-customer="' + esc(c.id) + '">' +
+            '<div class="bg-dd-copy">' +
+              '<strong>' + esc(c.name) + "</strong>" +
+              "<small>" + esc(c.phone || "No mobile") + (c.address ? " · " + esc(c.address) : "") + "</small>" +
+            "</div>" +
+            '<span class="bg-dd-due ' + (due > 0 ? "text-red" : "text-green") + '">' +
+              (due > 0 ? "Due " + fmtInr(due) : "Clear") +
+            "</span>" +
+          "</button>"
+        );
+      }).join("");
+    }
+    dd.hidden = false;
+  }
+
+  function renderProductDropdown(query) {
+    const dd = document.getElementById("bg-product-dropdown");
+    if (!dd) return;
+    const q = String(query || "").trim().toLowerCase();
+    const list = products.filter((p) => {
+      if (!q) return true;
+      return p.name.toLowerCase().includes(q) ||
+        p.variant.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q);
+    });
+
+    if (!list.length) {
+      dd.innerHTML =
+        '<div class="bg-dd-empty">No matching product found. ' +
+        '<button type="button" class="bg-link-btn" id="bg-dd-add-custom">Add "' + esc(query.trim() || "Custom Item") + '"</button></div>';
+    } else {
+      dd.innerHTML = list.map((p) => {
+        const imgHtml = p.image
+          ? '<img class="bg-prod-thumb" src="' + esc(p.image) + '" alt="" loading="lazy">'
+          : '<span class="bg-prod-thumb bg-prod-thumb-ph">MH</span>';
+        return (
+          '<button type="button" class="bg-dd-item bg-prod-dd-item" data-bg-pick-product="' + esc(p.id) + '">' +
+            imgHtml +
+            '<div class="bg-dd-copy">' +
+              "<strong>" + esc(p.name) + "</strong>" +
+              "<small>" + esc(p.variant) + (p.category ? " · " + esc(p.category) : "") + "</small>" +
+            "</div>" +
+            '<span class="bg-dd-price">₹' + fmtNum(p.price) + "</span>" +
+          "</button>"
+        );
+      }).join("");
+    }
+    dd.hidden = false;
+  }
+
+  function renderItemsTable() {
+    const wrap = document.getElementById("bg-items-wrap");
+    if (!wrap) return;
+
+    if (!draft.items.length) {
+      wrap.innerHTML = '<div class="bg-empty-items">Search and select products above to build the invoice.</div>';
+      return;
+    }
+
+    const rows = draft.items.map((item, idx) => {
+      const amt = roundMoney(Math.max(0, roundMoney(item.price) * Math.max(1, item.qty) - Math.max(0, roundMoney(item.discount))));
+      return (
+        '<tr data-bg-row="' + idx + '">' +
+          '<td class="bg-td-item" data-label="Item">' +
+            '<input class="bg-cell-input bg-item-name-input" type="text" value="' + esc(item.name) + '" data-bg-field="name" data-idx="' + idx + '" aria-label="Item name">' +
+          "</td>" +
+          '<td class="bg-td-num" data-label="Price (₹)">' +
+            '<input class="bg-cell-input" type="number" inputmode="decimal" min="0" step="any" value="' + esc(item.price) + '" data-bg-field="price" data-idx="' + idx + '" aria-label="Price">' +
+          "</td>" +
+          '<td class="bg-td-qty" data-label="Qty">' +
+            '<div class="bg-qty-ctrl">' +
+              '<button type="button" class="bg-qty-btn" data-bg-qty-dec="' + idx + '" aria-label="Decrease quantity">−</button>' +
+              '<input class="bg-qty-input" type="number" inputmode="numeric" min="1" step="1" value="' + esc(item.qty) + '" data-bg-field="qty" data-idx="' + idx + '" aria-label="Quantity">' +
+              '<button type="button" class="bg-qty-btn" data-bg-qty-inc="' + idx + '" aria-label="Increase quantity">+</button>' +
+            "</div>" +
+          "</td>" +
+          '<td class="bg-td-num" data-label="Discount (₹)">' +
+            '<input class="bg-cell-input" type="number" inputmode="decimal" min="0" step="any" value="' + esc(item.discount) + '" data-bg-field="discount" data-idx="' + idx + '" aria-label="Discount">' +
+          "</td>" +
+          '<td class="bg-td-amt" data-label="Amount"><strong data-bg-row-amt="' + idx + '">₹' + fmtNum(amt) + "</strong></td>" +
+          '<td class="bg-td-act" data-label="Action">' +
+            '<button type="button" class="bg-del-row-btn" data-bg-del-row="' + idx + '" aria-label="Remove item" title="Remove">✕</button>' +
+          "</td>" +
+        "</tr>"
+      );
+    }).join("");
+
+    wrap.innerHTML =
+      '<table class="bg-table">' +
+        "<thead><tr>" +
+          "<th>Item</th><th>Price</th><th>Quantity</th><th>Discount</th><th>Amount</th><th>Action</th>" +
+        "</tr></thead>" +
+        "<tbody>" + rows + "</tbody>" +
+      "</table>";
+  }
+
+  function renderCalculationsAndPreview() {
+    const totals = computeTotals();
+    const setText = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+
+    setText("bg-inv-badge", draft.invoiceNo);
+    setText("bg-calc-subtotal", "₹" + fmtNum(totals.subtotal));
+    setText("bg-calc-discount", "−₹" + fmtNum(totals.discount));
+    setText("bg-calc-prev-due", "₹" + fmtNum(totals.previousDue));
+    setText("bg-calc-grand", "₹" + fmtNum(totals.grandTotal));
+    setText("bg-calc-remaining", "₹" + fmtNum(Math.abs(totals.remainingDue)));
+
+    const remPill = document.getElementById("bg-remaining-pill");
+    if (remPill) {
+      remPill.classList.toggle("is-clear", totals.remainingDue <= 0);
+      const labelSpan = remPill.querySelector("span");
+      if (labelSpan) labelSpan.textContent = totals.remainingDue < 0 ? "Advance Credit" : (totals.remainingDue === 0 ? "Settled" : "Remaining Due");
+    }
+
+    const previewEl = document.getElementById("bg-live-preview");
+    if (previewEl) {
+      previewEl.innerHTML = renderInvoiceMarkup(buildBillSnapshot());
+    }
+  }
+
+  function renderHistory() {
+    const listEl = document.getElementById("bg-history-list");
+    const countEl = document.getElementById("bg-history-count");
+    const b = bridge();
+    if (!listEl || !b) return;
+    const bills = b.getBills();
+    if (countEl) countEl.textContent = String(bills.length);
+
+    if (!bills.length) {
+      listEl.innerHTML = '<div class="bg-empty-items">No saved bills yet. Click <strong>Save Bill</strong> to store an invoice here.</div>';
+      return;
+    }
+
+    listEl.innerHTML = bills.map((bill) => {
+      const dueClass = (Number(bill.remainingDue) || 0) > 0 ? "text-red" : "text-green";
+      return (
+        '<div class="bg-hist-item">' +
+          '<div class="bg-hist-main">' +
+            '<div class="bg-hist-top">' +
+              '<strong class="bg-hist-inv">' + esc(bill.invoiceNo) + "</strong>" +
+              '<strong class="bg-hist-amt">₹' + fmtNum(bill.grandTotal) + "</strong>" +
+            "</div>" +
+            '<div class="bg-hist-sub">' +
+              '<span>' + esc(bill.customerName || "Walk-in Customer") + "</span>" +
+              '<span>' + esc(bill.dateStr || "") + (bill.timeStr ? " · " + esc(bill.timeStr) : "") + "</span>" +
+            "</div>" +
+            '<div class="bg-hist-meta">' +
+              '<span>Bill: ₹' + fmtNum(bill.billTotal) + "</span>" +
+              '<span>Paid: ₹' + fmtNum(bill.paidAmount) + "</span>" +
+              '<span class="' + dueClass + '">Due: ₹' + fmtNum(Math.max(0, Number(bill.remainingDue) || 0)) + "</span>" +
+            "</div>" +
+          "</div>" +
+          '<div class="bg-hist-actions">' +
+            '<button type="button" class="bg-hist-btn" data-bg-hist-view="' + esc(bill.id) + '">View</button>' +
+            '<button type="button" class="bg-hist-btn" data-bg-hist-print="' + esc(bill.id) + '">Print</button>' +
+            '<button type="button" class="bg-hist-btn" data-bg-hist-pdf="' + esc(bill.id) + '">PDF</button>' +
+            '<button type="button" class="bg-hist-btn is-danger" data-bg-hist-del="' + esc(bill.id) + '">Delete</button>' +
+          "</div>" +
+        "</div>"
+      );
+    }).join("");
+  }
+
+  function printOrPdfInvoice(bill, isPdf) {
+    const printRoot = document.getElementById("bill-print-root");
+    if (!printRoot) return;
+    printRoot.innerHTML = renderInvoiceMarkup(bill);
+    document.body.classList.add("printing-bill");
+    const prevTitle = document.title;
+    document.title = bill.invoiceNo + " - " + SHOP_INFO.name;
+
+    const cleanup = () => {
+      document.body.classList.remove("printing-bill");
+      document.title = prevTitle;
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup);
+
+    if (isPdf && bridge()) {
+      bridge().notify('Choose "Save as PDF" (or Share → Print on iPhone) to save PDF.');
+    }
+    setTimeout(() => {
+      window.print();
+      setTimeout(cleanup, 1200);
+    }, 80);
+  }
+
+  async function shareInvoice(bill) {
+    const b = bridge();
+    if (!bill.items.length) {
+      if (b) b.notify("Add at least one product before sharing.", "warning");
+      return;
+    }
+    const itemLines = bill.items.map((it, i) =>
+      (i + 1) + ". " + it.name + " × " + it.qty + " = ₹" + fmtNum(it.amount)
+    ).join("\n");
+    const text =
+      "*" + SHOP_INFO.name + "*\n" +
+      "Invoice: " + bill.invoiceNo + "\n" +
+      "Date: " + bill.dateStr + " " + bill.timeStr + "\n" +
+      "Customer: " + bill.customerName + (bill.customerPhone ? " (" + bill.customerPhone + ")" : "") + "\n\n" +
+      itemLines + "\n\n" +
+      "Subtotal: ₹" + fmtNum(bill.subtotal) + "\n" +
+      (bill.discount > 0 ? "Discount: −₹" + fmtNum(bill.discount) + "\n" : "") +
+      (bill.previousDue > 0 ? "Previous Due: ₹" + fmtNum(bill.previousDue) + "\n" : "") +
+      "*Total Amount: ₹" + fmtNum(bill.grandTotal) + "*\n" +
+      "Paid (" + bill.paymentMethod + "): ₹" + fmtNum(bill.paidAmount) + "\n" +
+      "*Remaining Due: ₹" + fmtNum(Math.max(0, bill.remainingDue)) + "*\n\n" +
+      "Thank You! Visit Again";
+
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: bill.invoiceNo + " - " + SHOP_INFO.name, text });
+        return;
+      } catch (e) {
+        if (e && e.name === "AbortError") return;
+      }
+    }
+
+    const waPhone = b && bill.customerPhone ? b.whatsappPhone(bill.customerPhone) : "";
+    const waUrl = waPhone
+      ? "https://wa.me/" + waPhone + "?text=" + encodeURIComponent(text)
+      : "https://wa.me/?text=" + encodeURIComponent(text);
+    window.open(waUrl, "_blank", "noopener,noreferrer");
+  }
+
+  function addProductToDraft(product) {
+    const existing = draft.items.find((it) => it.id === product.id && it.name === product.name);
+    if (existing) {
+      existing.qty += 1;
+    } else {
+      draft.items.push({
+        id: product.id,
+        name: product.name,
+        variant: product.variant || "",
+        price: roundMoney(product.price),
+        qty: 1,
+        discount: 0
+      });
+    }
+    draft.savedBillId = null;
+    renderItemsTable();
+    renderCalculationsAndPreview();
+  }
+
+  function addCustomItem(initialName) {
+    draft.items.push({
+      id: "custom_" + Date.now().toString(36),
+      name: (initialName || "").trim() || "Custom Item",
+      variant: "",
+      price: 0,
+      qty: 1,
+      discount: 0
+    });
+    draft.savedBillId = null;
+    renderItemsTable();
+    renderCalculationsAndPreview();
+  }
+
+  function resetForNewBill() {
+    draft = createFreshDraft();
+    const custSearch = document.getElementById("bg-customer-search");
+    const prodSearch = document.getElementById("bg-product-search");
+    const extraDisc = document.getElementById("bg-extra-discount");
+    const payInput = document.getElementById("bg-payment-received");
+    const payMethod = document.getElementById("bg-payment-method");
+    if (custSearch) custSearch.value = "";
+    if (prodSearch) prodSearch.value = "";
+    if (extraDisc) extraDisc.value = "0";
+    if (payInput) payInput.value = "";
+    if (payMethod) payMethod.value = "Cash";
+    renderCustomerCard();
+    renderItemsTable();
+    renderCalculationsAndPreview();
+  }
+
+  function handleSaveBill() {
+    const b = bridge();
+    if (!b) return;
+    if (!draft.items.length) {
+      b.notify("Add at least one product to save the bill.", "warning");
+      return;
+    }
+    const now = new Date();
+    const parts = formatDateParts(now);
+    draft.createdAt = now.toISOString();
+    draft.dateStr = parts.dateStr;
+    draft.timeStr = parts.timeStr;
+
+    const billRecord = buildBillSnapshot();
+    draft.savedBillId = billRecord.id;
+
+    b.saveBillAndUpdateDue(billRecord);
+
+    // Prepare next invoice number while keeping customer updated due visible
+    draft.invoiceNo = generateInvoiceNumber();
+    draft.items = [];
+    draft.extraDiscount = 0;
+    draft.paidAmount = 0;
+    draft.savedBillId = null;
+    if (draft.customerId) {
+      draft.previousDue = getSelectedCustomerDue(draft.customerId);
+    }
+    const extraDisc = document.getElementById("bg-extra-discount");
+    const payInput = document.getElementById("bg-payment-received");
+    if (extraDisc) extraDisc.value = "0";
+    if (payInput) payInput.value = "";
+
+    renderCustomerCard();
+    renderItemsTable();
+    renderCalculationsAndPreview();
+    renderHistory();
+  }
+
+  function openBillViewModal(bill) {
+    const b = bridge();
+    if (!b || !bill) return;
+    b.openModal(
+      bill.invoiceNo,
+      '<div class="bg-modal-preview">' + renderInvoiceMarkup(bill) + "</div>" +
+      '<div class="bg-modal-actions">' +
+        '<button type="button" class="modal-primary" id="bg-modal-print">PRINT / SAVE PDF</button>' +
+        '<button type="button" class="modal-secondary" id="bg-modal-share">SHARE BILL</button>' +
+      "</div>",
+      true,
+      (bill.customerName || "Walk-in Customer") + " · " + (bill.dateStr || "") + " " + (bill.timeStr || "")
+    );
+    const pBtn = document.getElementById("bg-modal-print");
+    const sBtn = document.getElementById("bg-modal-share");
+    if (pBtn) pBtn.addEventListener("click", () => printOrPdfInvoice(bill, false));
+    if (sBtn) sBtn.addEventListener("click", () => shareInvoice(bill));
+  }
+
+  function bindEvents(root) {
+    const custSearch = root.querySelector("#bg-customer-search");
+    const custDropdown = root.querySelector("#bg-customer-dropdown");
+    const custClear = root.querySelector("#bg-customer-clear");
+    const prodSearch = root.querySelector("#bg-product-search");
+    const prodDropdown = root.querySelector("#bg-product-dropdown");
+    const extraDisc = root.querySelector("#bg-extra-discount");
+    const payInput = root.querySelector("#bg-payment-received");
+    const payMethod = root.querySelector("#bg-payment-method");
+
+    custSearch.addEventListener("focus", () => renderCustomerDropdown(custSearch.value));
+    custSearch.addEventListener("input", () => renderCustomerDropdown(custSearch.value));
+
+    custClear.addEventListener("click", () => {
+      draft.customerId = "";
+      draft.customerName = "";
+      draft.customerPhone = "";
+      draft.customerAddress = "";
+      draft.previousDue = 0;
+      custSearch.value = "";
+      custDropdown.hidden = true;
+      renderCustomerCard();
+      renderCalculationsAndPreview();
+    });
+
+    prodSearch.addEventListener("focus", () => {
+      loadShopProducts(false);
+      renderProductDropdown(prodSearch.value);
+    });
+    prodSearch.addEventListener("input", () => renderProductDropdown(prodSearch.value));
+
+    extraDisc.addEventListener("input", () => {
+      draft.extraDiscount = Math.max(0, roundMoney(extraDisc.value));
+      renderCalculationsAndPreview();
+    });
+
+    payInput.addEventListener("input", () => {
+      draft.paidAmount = Math.max(0, roundMoney(payInput.value));
+      renderCalculationsAndPreview();
+    });
+
+    payMethod.addEventListener("change", () => {
+      draft.paymentMethod = payMethod.value;
+      renderCalculationsAndPreview();
+    });
+
+    root.addEventListener("input", (event) => {
+      const t = event.target;
+      if (t.id === "bg-walkin-name") {
+        draft.customerName = t.value;
+        renderCalculationsAndPreview();
+        return;
+      }
+      if (t.id === "bg-walkin-phone") {
+        draft.customerPhone = t.value;
+        renderCalculationsAndPreview();
+        return;
+      }
+      const field = t.dataset && t.dataset.bgField;
+      if (!field) return;
+      const idx = Number(t.dataset.idx);
+      const item = draft.items[idx];
+      if (!item) return;
+
+      if (field === "name") item.name = t.value;
+      else if (field === "price") item.price = Math.max(0, roundMoney(t.value));
+      else if (field === "qty") item.qty = Math.max(1, Math.floor(Number(t.value) || 1));
+      else if (field === "discount") item.discount = Math.max(0, roundMoney(t.value));
+
+      const amt = roundMoney(Math.max(0, roundMoney(item.price) * item.qty - roundMoney(item.discount)));
+      const amtCell = root.querySelector('[data-bg-row-amt="' + idx + '"]');
+      if (amtCell) amtCell.textContent = "₹" + fmtNum(amt);
+      renderCalculationsAndPreview();
+    });
+
+    root.addEventListener("click", (event) => {
+      const target = event.target;
+
+      const pickCust = target.closest("[data-bg-pick-customer]");
+      if (pickCust) {
+        const b = bridge();
+        const party = b ? b.getPartyById(pickCust.dataset.bgPickCustomer) : null;
+        if (party) {
+          draft.customerId = party.id;
+          draft.customerName = party.name;
+          draft.customerPhone = party.phone || "";
+          draft.customerAddress = party.address || party.village || "";
+          draft.previousDue = getSelectedCustomerDue(party.id);
+          custSearch.value = party.name;
+          custDropdown.hidden = true;
+          renderCustomerCard();
+          renderCalculationsAndPreview();
+        }
+        return;
+      }
+
+      const pickProd = target.closest("[data-bg-pick-product]");
+      if (pickProd) {
+        const prod = products.find((p) => p.id === pickProd.dataset.bgPickProduct);
+        if (prod) {
+          addProductToDraft(prod);
+          prodSearch.value = "";
+          prodDropdown.hidden = true;
+        }
+        return;
+      }
+
+      if (target.id === "bg-dd-add-custom" || target.id === "bg-add-custom-item") {
+        addCustomItem(prodSearch.value);
+        prodSearch.value = "";
+        prodDropdown.hidden = true;
+        return;
+      }
+
+      if (target.id === "bg-refresh-products") {
+        loadShopProducts(true);
+        return;
+      }
+
+      if (target.id === "bg-new-bill-btn") {
+        resetForNewBill();
+        if (bridge()) bridge().notify("Started a fresh bill.");
+        return;
+      }
+
+      const decBtn = target.closest("[data-bg-qty-dec]");
+      if (decBtn) {
+        const idx = Number(decBtn.dataset.bgQtyDec);
+        if (draft.items[idx] && draft.items[idx].qty > 1) {
+          draft.items[idx].qty -= 1;
+          renderItemsTable();
+          renderCalculationsAndPreview();
+        }
+        return;
+      }
+
+      const incBtn = target.closest("[data-bg-qty-inc]");
+      if (incBtn) {
+        const idx = Number(incBtn.dataset.bgQtyInc);
+        if (draft.items[idx]) {
+          draft.items[idx].qty += 1;
+          renderItemsTable();
+          renderCalculationsAndPreview();
+        }
+        return;
+      }
+
+      const delBtn = target.closest("[data-bg-del-row]");
+      if (delBtn) {
+        const idx = Number(delBtn.dataset.bgDelRow);
+        draft.items.splice(idx, 1);
+        renderItemsTable();
+        renderCalculationsAndPreview();
+        return;
+      }
+
+      const qpBtn = target.closest("[data-bg-quickpay]");
+      if (qpBtn) {
+        const totals = computeTotals();
+        const mode = qpBtn.dataset.bgQuickpay;
+        if (mode === "full") draft.paidAmount = totals.grandTotal;
+        else if (mode === "bill") draft.paidAmount = totals.billTotal;
+        else draft.paidAmount = 0;
+        payInput.value = draft.paidAmount ? String(draft.paidAmount) : "0";
+        renderCalculationsAndPreview();
+        return;
+      }
+
+      const actBtn = target.closest("[data-bg-action]");
+      if (actBtn) {
+        const action = actBtn.dataset.bgAction;
+        if (action === "generate") {
+          if (!draft.items.length) {
+            if (bridge()) bridge().notify("Add at least one product to generate the bill.", "warning");
+            return;
+          }
+          const now = new Date();
+          const parts = formatDateParts(now);
+          draft.createdAt = now.toISOString();
+          draft.dateStr = parts.dateStr;
+          draft.timeStr = parts.timeStr;
+          renderCalculationsAndPreview();
+          const previewSec = document.getElementById("bg-preview-section");
+          if (previewSec) previewSec.scrollIntoView({ behavior: "smooth", block: "start" });
+          if (bridge()) bridge().notify("Bill " + draft.invoiceNo + " ready!", "success");
+        } else if (action === "save") {
+          handleSaveBill();
+        } else if (action === "print") {
+          if (!draft.items.length) {
+            if (bridge()) bridge().notify("Add at least one product before printing.", "warning");
+            return;
+          }
+          printOrPdfInvoice(buildBillSnapshot(), false);
+        } else if (action === "pdf") {
+          if (!draft.items.length) {
+            if (bridge()) bridge().notify("Add at least one product before downloading PDF.", "warning");
+            return;
+          }
+          printOrPdfInvoice(buildBillSnapshot(), true);
+        } else if (action === "share") {
+          shareInvoice(buildBillSnapshot());
+        }
+        return;
+      }
+
+      const viewBtn = target.closest("[data-bg-hist-view]");
+      if (viewBtn) {
+        const bill = bridge() ? bridge().getBills().find((x) => x.id === viewBtn.dataset.bgHistView) : null;
+        if (bill) openBillViewModal(bill);
+        return;
+      }
+
+      const hPrintBtn = target.closest("[data-bg-hist-print]");
+      if (hPrintBtn) {
+        const bill = bridge() ? bridge().getBills().find((x) => x.id === hPrintBtn.dataset.bgHistPrint) : null;
+        if (bill) printOrPdfInvoice(bill, false);
+        return;
+      }
+
+      const hPdfBtn = target.closest("[data-bg-hist-pdf]");
+      if (hPdfBtn) {
+        const bill = bridge() ? bridge().getBills().find((x) => x.id === hPdfBtn.dataset.bgHistPdf) : null;
+        if (bill) printOrPdfInvoice(bill, true);
+        return;
+      }
+
+      const hDelBtn = target.closest("[data-bg-hist-del]");
+      if (hDelBtn) {
+        const billId = hDelBtn.dataset.bgHistDel;
+        const b = bridge();
+        if (b && window.confirm("Delete this bill from history? (Customer account transactions remain unchanged.)")) {
+          b.deleteBillById(billId);
+          renderHistory();
+        }
+      }
+    });
+
+    document.addEventListener("click", (event) => {
+      const cCombo = document.getElementById("bg-customer-combo");
+      const pCombo = document.getElementById("bg-product-combo");
+      if (cCombo && !cCombo.contains(event.target) && custDropdown) custDropdown.hidden = true;
+      if (pCombo && !pCombo.contains(event.target) && prodDropdown) prodDropdown.hidden = true;
+    });
+  }
+
+  function onRender() {
+    if (!mounted) {
+      renderShell();
+      loadShopProducts(false);
+    }
+    if (draft.customerId) {
+      draft.previousDue = getSelectedCustomerDue(draft.customerId);
+    }
+    renderCustomerCard();
+    renderItemsTable();
+    renderCalculationsAndPreview();
+    renderHistory();
+  }
+
+  window.MHBillGenerator = {
+    onRender
+  };
+})();

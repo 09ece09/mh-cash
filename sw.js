@@ -1,9 +1,10 @@
-const CACHE_NAME = 'mh-cash-pwa-v2';
+const CACHE_NAME = 'mh-cash-pwa-v3';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './styles.css',
   './app.js',
+  './bill-generator.js',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
@@ -37,8 +38,8 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Never cache API / token sync requests
-  if (url.hostname.includes('api.github.com') || request.method !== 'GET') {
+  // Never cache API / token sync or external product catalog requests
+  if (url.hostname.includes('api.github.com') || url.pathname.includes('/mh-chocolate-shop/') || request.method !== 'GET') {
     return;
   }
 

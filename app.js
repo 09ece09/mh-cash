@@ -21,6 +21,7 @@
     businessName: "mh-cash",
     activeTab: "customers",
     parties: [],
+    bills: [],
     ledgers: [],
     activeLedgerId: ""
   };
@@ -72,6 +73,7 @@
     sessionUserChip: $("#session-user-chip"),
     summary: $("#summary-card"),
     home: $("#home-screen"),
+    billScreen: $("#bill-screen"),
     detail: $("#detail-screen"),
     listSkeleton: $("#list-skeleton"),
     list: $("#party-list"),
@@ -305,8 +307,10 @@
     return {
       businessName: typeof data.businessName === "string" && data.businessName.trim()
         ? data.businessName.trim() : "mh-cash",
-      activeTab: data.activeTab === "supplier" || data.activeTab === "suppliers" ? "suppliers" : "customers",
+      activeTab: data.activeTab === "supplier" || data.activeTab === "suppliers" ? "suppliers"
+        : data.activeTab === "bills" ? "bills" : "customers",
       parties,
+      bills: Array.isArray(data.bills) ? data.bills : [],
       ledgers: Array.isArray(data.ledgers) ? data.ledgers : [],
       activeLedgerId: typeof data.activeLedgerId === "string" ? data.activeLedgerId : ""
     };
@@ -329,7 +333,8 @@
           type: party.type || "customer",
           transactions: Array.isArray(party.transactions) ? party.transactions : []
         };
-      })
+      }),
+      bills: Array.isArray(state.bills) ? state.bills : []
     };
   }
 
@@ -404,18 +409,18 @@
     });
     if (response.status === 404) {
       fileSha = null;
-      return { exists: false, customers: [] };
+      return { exists: false, customers: [], bills: [] };
     }
     if (!response.ok) {
       throw new Error("Could not load customer records. Please verify your token permissions.");
     }
     const data = await response.json();
     fileSha = data.sha || null;
-    if (!data.content) return { exists: true, customers: [] };
+    if (!data.content) return { exists: true, customers: [], bills: [] };
     const decoded = base64ToUtf8(data.content);
     const parsed = JSON.parse(decoded);
     const normalized = normalizeState(parsed);
-    return { exists: true, customers: normalized.parties };
+    return { exists: true, customers: normalized.parties, bills: normalized.bills || [] };
   }
 
   async function putRemoteCustomers(commitMessage) {
@@ -545,6 +550,7 @@
       showLoading("Loading customer records…");
       const remote = await fetchRemoteCustomers(token);
       state.parties = remote.customers;
+      state.bills = Array.isArray(remote.bills) ? remote.bills : [];
       if (!remote.exists) {
         showLoading("Preparing customer data file…");
         await putRemoteCustomers("Initialize customer-data.json");
@@ -570,6 +576,7 @@
   function signOut() {
     clearSessionCredentials();
     state.parties = [];
+    state.bills = [];
     activePartyId = null;
     closeModal();
     elements.app.hidden = true;
@@ -616,16 +623,25 @@
     elements.fab.append(document.createTextNode(" " + (activeType() === "customer" ? "Add Customer" : "Add Supplier")));
     elements.search.placeholder = "Search " + (activeType() === "customer" ? "customer" : "supplier") + " by name, phone, or address";
 
-    renderSummary();
-    renderList();
+    const isDetail = Boolean(activePartyId);
+    const isBills = !isDetail && state.activeTab === "bills";
+    if (!isBills) {
+      renderSummary();
+      renderList();
+    }
     if (activePartyId) renderDetail();
 
-    const isDetail = Boolean(activePartyId);
-    elements.home.hidden = isDetail;
+    elements.summary.hidden = isBills;
+    elements.home.hidden = isDetail || isBills;
+    if (elements.billScreen) elements.billScreen.hidden = !isBills;
     $("#home-header").hidden = isDetail;
-    elements.fab.hidden = isDetail;
+    elements.fab.hidden = isDetail || isBills;
     elements.nav.hidden = isDetail;
     elements.detail.hidden = !isDetail;
+
+    if (isBills && window.MHBillGenerator && typeof window.MHBillGenerator.onRender === "function") {
+      window.MHBillGenerator.onRender();
+    }
   }
 
   function renderSummary() {
@@ -1764,6 +1780,7 @@
       case "confirm-import":
         if (pendingImportData) {
           state.parties = pendingImportData.parties;
+          if (Array.isArray(pendingImportData.bills)) state.bills = pendingImportData.bills;
           pendingImportData = null;
           activePartyId = null;
           closeModal();
@@ -2265,6 +2282,69 @@
     elements.authScreen.hidden = false;
     elements.app.hidden = true;
   }
+
+  window.MHCashBridge = {
+    getCustomers: () => state.parties.filter((p) => p.type === "customer"),
+    getAllParties: () => state.parties.slice(),
+    getPartyById: (id) => state.parties.find((p) => p.id === id) || null,
+    getBills: () => (Array.isArray(state.bills) ? state.bills : []),
+    balanceOf,
+    roundMoney,
+    money,
+    esc,
+    makeId,
+    whatsappPhone,
+    notify,
+    openModal: modal,
+    closeModal,
+    saveBillAndUpdateDue: (billRecord) => {
+      if (!Array.isArray(state.bills)) state.bills = [];
+      state.bills.unshift(billRecord);
+
+      if (billRecord.customerId) {
+        const party = state.parties.find((p) => p.id === billRecord.customerId);
+        if (party) {
+          if (!Array.isArray(party.transactions)) party.transactions = [];
+          const now = billRecord.createdAt || new Date().toISOString();
+          const itemNames = (billRecord.items || []).map((i) => i.name + " x" + i.qty).join(", ");
+          const billNet = roundMoney(billRecord.billTotal);
+          const paidAmt = roundMoney(billRecord.paidAmount);
+
+          if (billNet > 0) {
+            party.transactions.push({
+              id: makeId("tx"),
+              type: "GAVE",
+              amount: billNet,
+              note: "Bill " + billRecord.invoiceNo + (itemNames ? " · " + itemNames.slice(0, 120) : ""),
+              timestamp: now
+            });
+          }
+          if (paidAmt > 0) {
+            party.transactions.push({
+              id: makeId("tx"),
+              type: "GOT",
+              amount: paidAmt,
+              note: "Bill " + billRecord.invoiceNo + " paid (" + (billRecord.paymentMethod || "Cash") + ")",
+              timestamp: now
+            });
+          }
+          party.updatedAt = now;
+        }
+      }
+
+      commitChange("Bill " + billRecord.invoiceNo + " saved & synced.");
+    },
+    deleteBillById: (billId) => {
+      if (!Array.isArray(state.bills)) return false;
+      const before = state.bills.length;
+      state.bills = state.bills.filter((b) => b.id !== billId);
+      if (state.bills.length !== before) {
+        commitChange("Bill deleted from history & synced.");
+        return true;
+      }
+      return false;
+    }
+  };
 
   init();
 })();

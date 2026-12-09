@@ -122,6 +122,7 @@
         <nav class="tabs" aria-label="Account type">
           <button class="tab active" data-tab="customers">Customers</button>
           <button class="tab" data-tab="suppliers">Suppliers <span class="new-badge">ACCOUNTS</span></button>
+          <button class="tab" data-tab="bills">Bill Generator</button>
         </nav>
 
         <section class="summary-card" id="summary-card" aria-label="Dashboard summary"></section>
@@ -153,6 +154,8 @@
         <section class="party-list" id="party-list" aria-label="Customers"></section>
       </main>
 
+      <section class="bill-screen" id="bill-screen" aria-label="Bill Generator" hidden></section>
+
       <section class="detail-screen" id="detail-screen" hidden></section>
 
       <button class="fab" id="add-party-button" type="button" data-action="add-party"></button>
@@ -176,8 +179,10 @@
     </div>
 
     <div id="modal-root"></div>
+    <div id="bill-print-root" class="bill-print-root" aria-hidden="true"></div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
     <script src="app.js"></script>
+    <script src="bill-generator.js"></script>
   </body>
 </html>
