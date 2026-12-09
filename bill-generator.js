@@ -1,8 +1,10 @@
 (function () {
   "use strict";
 
-  const SHOP_BASE_URL = "https://09ece09.github.io/mh-chocolate-shop/";
-  const SHOP_CART_JS_URL = SHOP_BASE_URL + "js/cart.js";
+  const SHOP_BASE_URL = "https://09ece09.github.io/chocolate-shop/";
+  const SHOP_DATA_JSON_URL = SHOP_BASE_URL + "data.json";
+  const SHOP_DATA_JSON_ALT_URL = SHOP_BASE_URL + "Data.json";
+  const PRODUCTS_CACHE_KEY = "mh_cash_shop_products_cache_v1";
 
   const SHOP_INFO = {
     name: "M.H Chocolate Shop",
@@ -116,60 +118,38 @@
   function normalizeProduct(raw, idx) {
     if (!raw || !raw.name) return null;
     const name = String(raw.name).trim();
+    const packQty = Number(raw.packQuantity);
+    const defaultVariant = Number.isFinite(packQty) && packQty > 0
+      ? (packQty + " pcs")
+      : parseVariantFromName(name, raw.category);
+    const sellingPrice = Number.isFinite(Number(raw.price)) && Number(raw.price) > 0
+      ? roundMoney(raw.price)
+      : Math.max(0, roundMoney(raw.mrp || 0));
     return {
       id: String(raw.id || ("prod_" + idx)),
       name,
-      variant: raw.variant ? String(raw.variant).trim() : parseVariantFromName(name, raw.category),
+      variant: raw.variant ? String(raw.variant).trim() : defaultVariant,
       category: raw.category ? String(raw.category).trim() : "",
-      price: Math.max(0, roundMoney(raw.price)),
+      price: sellingPrice,
+      mrp: Number.isFinite(Number(raw.mrp)) ? roundMoney(raw.mrp) : sellingPrice,
       stock: Number.isFinite(Number(raw.stock)) ? Number(raw.stock) : null,
       image: resolveProductImage(raw.image || raw.img || ""),
       description: raw.description ? String(raw.description).trim() : ""
     };
   }
 
-  function parseSeedFromCartJs(sourceText) {
-    const startIdx = sourceText.indexOf("var SEED");
-    if (startIdx < 0) return null;
-    const bracketStart = sourceText.indexOf("[", startIdx);
-    if (bracketStart < 0) return null;
-    let depth = 0;
-    let inString = false;
-    let quoteChar = "";
-    let escaped = false;
-    let bracketEnd = -1;
-    for (let i = bracketStart; i < sourceText.length; i++) {
-      const ch = sourceText[i];
-      if (inString) {
-        if (escaped) {
-          escaped = false;
-        } else if (ch === "\\") {
-          escaped = true;
-        } else if (ch === quoteChar) {
-          inString = false;
-        }
-        continue;
-      }
-      if (ch === '"' || ch === "'") {
-        inString = true;
-        quoteChar = ch;
-      } else if (ch === "[") {
-        depth += 1;
-      } else if (ch === "]") {
-        depth -= 1;
-        if (depth === 0) {
-          bracketEnd = i;
-          break;
-        }
-      }
+  async function fetchLiveShopProducts() {
+    const urls = [SHOP_DATA_JSON_URL, SHOP_DATA_JSON_ALT_URL];
+    for (let i = 0; i < urls.length; i++) {
+      try {
+        const res = await fetch(urls[i] + "?t=" + Date.now(), { cache: "no-store" });
+        if (!res.ok) continue;
+        const json = await res.json();
+        const list = Array.isArray(json) ? json : (Array.isArray(json && json.products) ? json.products : null);
+        if (list && list.length) return list;
+      } catch (e) {}
     }
-    if (bracketEnd < 0) return null;
-    const arrayLiteral = sourceText.slice(bracketStart, bracketEnd + 1);
-    const jsonLike = arrayLiteral
-      .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
-      .replace(/,\s*([}\]])/g, "$1");
-    const parsed = JSON.parse(jsonLike);
-    return Array.isArray(parsed) ? parsed : null;
+    return null;
   }
 
   async function loadShopProducts(forceRefresh) {
@@ -179,32 +159,30 @@
     updateProductStatus("Loading M.H Chocolate Shop products…");
 
     try {
-      // 1. Check shared origin localStorage from M.H Chocolate Shop admin if present
-      let fromLocal = null;
-      try {
-        const rawLocal = localStorage.getItem("mhcs_products");
-        if (rawLocal) {
-          const parsedLocal = JSON.parse(rawLocal);
-          if (Array.isArray(parsedLocal) && parsedLocal.length) fromLocal = parsedLocal;
-        }
-      } catch (e) {}
+      // 1. Live fetch from production URL: https://09ece09.github.io/chocolate-shop/data.json
+      const fetchedList = await fetchLiveShopProducts();
+      if (fetchedList && fetchedList.length) {
+        try { localStorage.setItem(PRODUCTS_CACHE_KEY, JSON.stringify(fetchedList)); } catch (e) {}
+      }
 
-      // 2. Fetch live catalog from https://09ece09.github.io/mh-chocolate-shop/js/cart.js
-      let fetchedList = null;
-      try {
-        const res = await fetch(SHOP_CART_JS_URL + "?t=" + Date.now(), { cache: "no-store" });
-        if (res.ok) {
-          const text = await res.text();
-          fetchedList = parseSeedFromCartJs(text);
-        }
-      } catch (e) {}
+      // 2. Cached copy or shared-origin mhcs_products fallback if offline
+      let cachedList = null;
+      if (!fetchedList) {
+        try {
+          const rawCached = localStorage.getItem(PRODUCTS_CACHE_KEY) || localStorage.getItem("mhcs_products");
+          if (rawCached) {
+            const parsed = JSON.parse(rawCached);
+            if (Array.isArray(parsed) && parsed.length) cachedList = parsed;
+          }
+        } catch (e) {}
+      }
 
-      const chosen = fromLocal || fetchedList || FALLBACK_PRODUCTS;
+      const chosen = fetchedList || cachedList || FALLBACK_PRODUCTS;
       products = chosen.map(normalizeProduct).filter(Boolean);
       productsLoaded = true;
-      productsSourceLabel = fromLocal
-        ? "Synced from M.H Chocolate Shop"
-        : (fetchedList ? "Live from M.H Chocolate Shop" : "Offline M.H Chocolate Shop catalog");
+      productsSourceLabel = fetchedList
+        ? "Live from M.H Chocolate Shop"
+        : (cachedList ? "Cached M.H Chocolate Shop catalog" : "Offline M.H Chocolate Shop catalog");
       updateProductStatus(products.length + " products · " + productsSourceLabel);
     } catch (error) {
       products = FALLBACK_PRODUCTS.map(normalizeProduct).filter(Boolean);
@@ -726,7 +704,469 @@
     }).join("");
   }
 
-  function printOrPdfInvoice(bill, isPdf) {
+  function isMobileDevice() {
+    return /iphone|ipad|ipod|android|mobile/i.test(navigator.userAgent || "") ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  }
+
+  function wrapCanvasText(ctx, text, maxWidth) {
+    const words = String(text || "").split(/\s+/).filter(Boolean);
+    if (!words.length) return [""];
+    const lines = [];
+    let current = words[0];
+    for (let i = 1; i < words.length; i++) {
+      const test = current + " " + words[i];
+      if (ctx.measureText(test).width <= maxWidth) {
+        current = test;
+      } else {
+        lines.push(current);
+        current = words[i];
+      }
+    }
+    lines.push(current);
+    return lines;
+  }
+
+  function renderInvoiceCanvas(bill) {
+    const W = 800;
+    const PAD = 48;
+    const CONTENT_W = W - PAD * 2;
+    const FONT = '"Courier New", Courier, monospace';
+
+    const measureCanvas = document.createElement("canvas");
+    measureCanvas.width = W;
+    measureCanvas.height = 100;
+    const mctx = measureCanvas.getContext("2d");
+
+    const drawPass = (ctx, dryRun) => {
+      let y = PAD;
+
+      if (!dryRun) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, ctx.canvas.height);
+        ctx.fillStyle = "#111111";
+        ctx.strokeStyle = "#111111";
+      }
+
+      // Top-right phone
+      ctx.font = "700 22px " + FONT;
+      if (!dryRun) {
+        ctx.textAlign = "right";
+        ctx.textBaseline = "top";
+        ctx.fillText("Phone: " + SHOP_INFO.phone, W - PAD, y);
+      }
+      y += 42;
+
+      // Shop title with square
+      ctx.font = "800 34px " + FONT;
+      const titleText = SHOP_INFO.name;
+      const titleW = ctx.measureText(titleText).width;
+      const sqSize = 24;
+      const sqGap = 14;
+      const totalTitleW = sqSize + sqGap + titleW;
+      if (!dryRun) {
+        const startX = (W - totalTitleW) / 2;
+        ctx.fillRect(startX, y + 5, sqSize, sqSize);
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(titleText, startX + sqSize + sqGap, y);
+      }
+      y += 52;
+
+      // Address lines
+      ctx.font = "700 21px " + FONT;
+      const addrLines = wrapCanvasText(ctx, SHOP_INFO.address, CONTENT_W - 20);
+      addrLines.forEach((line) => {
+        if (!dryRun) {
+          ctx.textAlign = "center";
+          ctx.fillText(line, W / 2, y);
+        }
+        y += 30;
+      });
+      y += 4;
+
+      // Business name & GPS
+      const gpsText = "Business Name: ■ " + SHOP_INFO.name + " GPS Coordinates: " + SHOP_INFO.gps;
+      const gpsLines = wrapCanvasText(ctx, gpsText, CONTENT_W - 20);
+      gpsLines.forEach((line) => {
+        if (!dryRun) {
+          ctx.textAlign = "center";
+          ctx.fillText(line, W / 2, y);
+        }
+        y += 30;
+      });
+      y += 4;
+
+      // Email
+      if (!dryRun) {
+        ctx.textAlign = "center";
+        ctx.fillText(SHOP_INFO.email, W / 2, y);
+      }
+      y += 46;
+
+      // Bill No + Date/Time row
+      ctx.font = "700 22px " + FONT;
+      if (!dryRun) {
+        ctx.textAlign = "left";
+        ctx.fillText("Bill No:", PAD, y);
+        ctx.textAlign = "right";
+        ctx.fillText("Date: " + (bill.dateStr || ""), W - PAD, y);
+      }
+      y += 30;
+      ctx.font = "400 22px " + FONT;
+      if (!dryRun) {
+        ctx.textAlign = "left";
+        ctx.fillText(bill.invoiceNo || "", PAD, y);
+        ctx.textAlign = "right";
+        ctx.fillText(bill.timeStr || "", W - PAD, y);
+      }
+      y += 44;
+
+      // Customer info
+      const drawLabeled = (label, val) => {
+        ctx.font = "700 23px " + FONT;
+        const lw = ctx.measureText(label).width;
+        if (!dryRun) {
+          ctx.textAlign = "left";
+          ctx.fillText(label, PAD, y);
+        }
+        ctx.font = "400 23px " + FONT;
+        const valLines = wrapCanvasText(ctx, val, CONTENT_W - lw - 10);
+        valLines.forEach((line, i) => {
+          if (!dryRun) {
+            ctx.textAlign = "left";
+            ctx.fillText(line, i === 0 ? PAD + lw + 8 : PAD, y);
+          }
+          y += 32;
+        });
+      };
+      drawLabeled("Customer:", bill.customerName || "Walk-in Customer");
+      y += 4;
+      drawLabeled("Customer Mobile:", bill.customerPhone || "—");
+      y += 22;
+
+      // BILL heading
+      ctx.font = "800 28px " + FONT;
+      if (!dryRun) {
+        ctx.textAlign = "center";
+        ctx.fillText("BILL", W / 2, y);
+      }
+      y += 46;
+
+      // Table column X coordinates
+      const colItemX = PAD;
+      const colItemMaxW = 340;
+      const colQtyX = PAD + 425;
+      const colMrpX = PAD + 565;
+      const colAmtX = W - PAD;
+
+      // Table header
+      ctx.font = "800 22px " + FONT;
+      if (!dryRun) {
+        ctx.textAlign = "left";
+        ctx.fillText("Item", colItemX, y);
+        ctx.textAlign = "center";
+        ctx.fillText("Qty", colQtyX, y);
+        ctx.textAlign = "right";
+        ctx.fillText("MRP", colMrpX, y);
+        ctx.fillText("Amount", colAmtX, y);
+      }
+      y += 34;
+
+      if (!dryRun) {
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#111111";
+        ctx.beginPath();
+        ctx.moveTo(PAD, y);
+        ctx.lineTo(W - PAD, y);
+        ctx.stroke();
+      }
+      y += 18;
+
+      // Table rows
+      const items = Array.isArray(bill.items) ? bill.items : [];
+      if (!items.length) {
+        ctx.font = "400 21px " + FONT;
+        if (!dryRun) {
+          ctx.fillStyle = "#666666";
+          ctx.textAlign = "center";
+          ctx.fillText("No items", W / 2, y);
+          ctx.fillStyle = "#111111";
+        }
+        y += 42;
+      } else {
+        items.forEach((item) => {
+          const lineAmt = roundMoney((Number(item.price) || 0) * (Number(item.qty) || 1) - (Number(item.discount) || 0));
+          ctx.font = "400 22px " + FONT;
+          const nameLines = wrapCanvasText(ctx, item.name || "", colItemMaxW);
+          const rowStartY = y;
+
+          nameLines.forEach((line) => {
+            if (!dryRun) {
+              ctx.textAlign = "left";
+              ctx.fillText(line, colItemX, y);
+            }
+            y += 30;
+          });
+
+          if (Number(item.discount) > 0) {
+            ctx.font = "400 18px " + FONT;
+            if (!dryRun) {
+              ctx.fillStyle = "#555555";
+              ctx.textAlign = "left";
+              ctx.fillText("Disc: -₹" + fmtNum(item.discount), colItemX, y);
+              ctx.fillStyle = "#111111";
+            }
+            y += 26;
+          }
+
+          ctx.font = "400 22px " + FONT;
+          if (!dryRun) {
+            ctx.textAlign = "center";
+            ctx.fillText(String(item.qty || 1), colQtyX, rowStartY);
+            ctx.textAlign = "right";
+            ctx.fillText(fmtNum(item.price), colMrpX, rowStartY);
+            ctx.fillText(fmtNum(lineAmt), colAmtX, rowStartY);
+          }
+
+          y += 10;
+          if (!dryRun) {
+            ctx.lineWidth = 1.2;
+            ctx.strokeStyle = "#d4d4d8";
+            ctx.beginPath();
+            ctx.moveTo(PAD, y);
+            ctx.lineTo(W - PAD, y);
+            ctx.stroke();
+          }
+          y += 16;
+        });
+      }
+
+      y += 6;
+
+      // Summary rows
+      const drawSummaryLine = (label, value, bold, fontSize, italic) => {
+        ctx.font = (italic ? "italic " : "") + (bold ? "800 " : "400 ") + (fontSize || 23) + "px " + FONT;
+        if (!dryRun) {
+          ctx.fillStyle = "#111111";
+          ctx.textAlign = "left";
+          ctx.fillText(label, PAD, y);
+          ctx.textAlign = "right";
+          ctx.fillText(value, W - PAD, y);
+        }
+        y += (fontSize || 23) + 14;
+      };
+
+      drawSummaryLine("Subtotal:", fmtNum(bill.subtotal), false, 23, false);
+      drawSummaryLine("Discount:", "(-) " + fmtNum(bill.discount), false, 23, false);
+      drawSummaryLine("Previous Due:", fmtNum(bill.previousDue), false, 23, false);
+
+      y += 4;
+      if (!dryRun) {
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#111111";
+        ctx.beginPath();
+        ctx.moveTo(PAD, y);
+        ctx.lineTo(W - PAD, y);
+        ctx.stroke();
+      }
+      y += 20;
+
+      drawSummaryLine("TOTAL AMOUNT:", fmtNum(bill.grandTotal), true, 28, false);
+      drawSummaryLine("Paid Amount (" + (bill.paymentMethod || "Cash") + "):", fmtNum(bill.paidAmount), false, 22, false);
+      const remLabel = bill.remainingDue < 0 ? "Advance Credit:" : "Remaining Due:";
+      drawSummaryLine(remLabel, fmtNum(Math.abs(bill.remainingDue)), true, 23, false);
+
+      if (Number(bill.discount) > 0) {
+        y += 6;
+        drawSummaryLine("Your Total Saved Amount:", fmtNum(bill.discount), false, 21, true);
+      }
+
+      // Footer
+      y += 26;
+      ctx.font = "800 22px " + FONT;
+      if (!dryRun) {
+        ctx.textAlign = "center";
+        ctx.fillText("Thank You! Visit Again", W / 2, y);
+      }
+      y += 32;
+      ctx.font = "700 20px " + FONT;
+      if (!dryRun) {
+        ctx.textAlign = "center";
+        ctx.fillText("This is a computer generated invoice", W / 2, y);
+      }
+      y += PAD + 16;
+
+      return y;
+    };
+
+    const totalHeight = Math.ceil(drawPass(mctx, true));
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = totalHeight;
+    const ctx = canvas.getContext("2d");
+    drawPass(ctx, false);
+    return canvas;
+  }
+
+  function canvasToBlob(canvas, mimeType, quality) {
+    return new Promise((resolve, reject) => {
+      if (canvas.toBlob) {
+        canvas.toBlob((blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error("Could not generate image"));
+        }, mimeType || "image/png", quality);
+      } else {
+        try {
+          const dataUrl = canvas.toDataURL(mimeType || "image/png", quality);
+          const bin = atob(dataUrl.split(",")[1]);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          resolve(new Blob([bytes], { type: mimeType || "image/png" }));
+        } catch (err) {
+          reject(err);
+        }
+      }
+    });
+  }
+
+  function canvasToPdfBlob(canvas) {
+    const jpegDataUrl = canvas.toDataURL("image/jpeg", 0.94);
+    const base64 = jpegDataUrl.split(",")[1];
+    const bin = atob(base64);
+    const imgBytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) imgBytes[i] = bin.charCodeAt(i);
+
+    const enc = new TextEncoder();
+    const imgW = canvas.width;
+    const imgH = canvas.height;
+    // Receipt-proportioned PDF page (300pt wide ~ 105mm, scales cleanly to 80mm thermal or A4)
+    const pageW = 300;
+    const pageH = Math.round((pageW * imgH / imgW) * 100) / 100;
+
+    const chunks = [];
+    const offsets = [0];
+    let byteLen = 0;
+
+    const pushStr = (s) => {
+      const b = enc.encode(s);
+      chunks.push(b);
+      byteLen += b.length;
+    };
+    const pushBytes = (b) => {
+      chunks.push(b);
+      byteLen += b.length;
+    };
+
+    pushStr("%PDF-1.4\n%\xFF\xFF\xFF\xFF\n");
+
+    offsets.push(byteLen);
+    pushStr("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+
+    offsets.push(byteLen);
+    pushStr("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+
+    offsets.push(byteLen);
+    pushStr(
+      "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pageW + " " + pageH +
+      "] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n"
+    );
+
+    offsets.push(byteLen);
+    pushStr(
+      "4 0 obj\n<< /Type /XObject /Subtype /Image /Width " + imgW + " /Height " + imgH +
+      " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + imgBytes.length + " >>\nstream\n"
+    );
+    pushBytes(imgBytes);
+    pushStr("\nendstream\nendobj\n");
+
+    const contentStream = "q\n" + pageW + " 0 0 " + pageH + " 0 0 cm\n/Im0 Do\nQ\n";
+    offsets.push(byteLen);
+    pushStr("5 0 obj\n<< /Length " + contentStream.length + " >>\nstream\n" + contentStream + "endstream\nendobj\n");
+
+    const xrefStart = byteLen;
+    pushStr("xref\n0 6\n0000000000 65535 f \n");
+    for (let i = 1; i <= 5; i++) {
+      pushStr(String(offsets[i]).padStart(10, "0") + " 00000 n \n");
+    }
+    pushStr("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" + xrefStart + "\n%%EOF");
+
+    return new Blob(chunks, { type: "application/pdf" });
+  }
+
+  function downloadBlobFile(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  function buildShareText(bill) {
+    const itemLines = bill.items.map((it, i) =>
+      (i + 1) + ". " + it.name + " × " + it.qty + " = ₹" + fmtNum(it.amount)
+    ).join("\n");
+    return (
+      "*" + SHOP_INFO.name + "*\n" +
+      "Invoice: " + bill.invoiceNo + "\n" +
+      "Date: " + bill.dateStr + " " + bill.timeStr + "\n" +
+      "Customer: " + bill.customerName + (bill.customerPhone ? " (" + bill.customerPhone + ")" : "") + "\n\n" +
+      itemLines + "\n\n" +
+      "Subtotal: ₹" + fmtNum(bill.subtotal) + "\n" +
+      (bill.discount > 0 ? "Discount: −₹" + fmtNum(bill.discount) + "\n" : "") +
+      (bill.previousDue > 0 ? "Previous Due: ₹" + fmtNum(bill.previousDue) + "\n" : "") +
+      "*Total Amount: ₹" + fmtNum(bill.grandTotal) + "*\n" +
+      "Paid (" + bill.paymentMethod + "): ₹" + fmtNum(bill.paidAmount) + "\n" +
+      "*Remaining Due: ₹" + fmtNum(Math.max(0, bill.remainingDue)) + "*\n\n" +
+      "Thank You! Visit Again"
+    );
+  }
+
+  async function downloadPngInvoice(bill) {
+    const b = bridge();
+    try {
+      const canvas = renderInvoiceCanvas(bill);
+      const blob = await canvasToBlob(canvas, "image/png");
+      downloadBlobFile(blob, bill.invoiceNo + ".png");
+      if (b) b.notify("Invoice PNG downloaded.", "success");
+    } catch (err) {
+      if (b) b.notify("Could not generate PNG invoice.", "warning");
+    }
+  }
+
+  async function downloadPdfInvoice(bill) {
+    const b = bridge();
+    try {
+      const canvas = renderInvoiceCanvas(bill);
+      const pdfBlob = canvasToPdfBlob(canvas);
+      const filename = bill.invoiceNo + ".pdf";
+      const pdfFile = typeof File !== "undefined" ? new File([pdfBlob], filename, { type: "application/pdf" }) : null;
+
+      // On iPhone Safari / mobile PWA, native Share Sheet lets user Save to Files, AirPrint, or WhatsApp PDF
+      if (isMobileDevice() && pdfFile && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+        try {
+          await navigator.share({
+            files: [pdfFile],
+            title: bill.invoiceNo + " - " + SHOP_INFO.name
+          });
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+        }
+      }
+
+      downloadBlobFile(pdfBlob, filename);
+      if (b) b.notify("Invoice PDF downloaded.", "success");
+    } catch (err) {
+      if (b) b.notify("Could not generate PDF invoice.", "warning");
+    }
+  }
+
+  function triggerSystemPrint(bill) {
     const printRoot = document.getElementById("bill-print-root");
     if (!printRoot) return;
     printRoot.innerHTML = renderInvoiceMarkup(bill);
@@ -741,13 +1181,54 @@
     };
     window.addEventListener("afterprint", cleanup);
 
-    if (isPdf && bridge()) {
-      bridge().notify('Choose "Save as PDF" (or Share → Print on iPhone) to save PDF.');
-    }
     setTimeout(() => {
       window.print();
       setTimeout(cleanup, 1200);
     }, 80);
+  }
+
+  function openInvoiceExportModal(bill) {
+    const b = bridge();
+    if (!b || !bill) return;
+    const canvas = renderInvoiceCanvas(bill);
+    const pngDataUrl = canvas.toDataURL("image/png");
+
+    b.openModal(
+      "Invoice Ready · " + bill.invoiceNo,
+      '<div class="bg-export-img-wrap">' +
+        '<img class="bg-export-img" src="' + pngDataUrl + '" alt="Invoice ' + esc(bill.invoiceNo) + '">' +
+        '<p class="bg-export-tip">Tip: On iPhone or Android, tap <strong>Share Invoice (PNG)</strong> to send on WhatsApp, save to Photos, or AirPrint.</p>' +
+      "</div>" +
+      '<div class="bg-modal-actions">' +
+        '<button type="button" class="modal-primary" id="bg-exp-share-png">SHARE INVOICE IMAGE (PNG)</button>' +
+        '<button type="button" class="modal-secondary" id="bg-exp-dl-png">DOWNLOAD IMAGE (PNG)</button>' +
+        '<button type="button" class="modal-secondary" id="bg-exp-dl-pdf">DOWNLOAD / SHARE PDF</button>' +
+        '<button type="button" class="modal-secondary" id="bg-exp-sys-print">SYSTEM PRINT</button>' +
+      "</div>",
+      true,
+      (bill.customerName || "Walk-in Customer") + " · " + (bill.dateStr || "") + " " + (bill.timeStr || "")
+    );
+
+    const sBtn = document.getElementById("bg-exp-share-png");
+    const pngBtn = document.getElementById("bg-exp-dl-png");
+    const pdfBtn = document.getElementById("bg-exp-dl-pdf");
+    const prtBtn = document.getElementById("bg-exp-sys-print");
+    if (sBtn) sBtn.addEventListener("click", () => shareInvoice(bill));
+    if (pngBtn) pngBtn.addEventListener("click", () => downloadPngInvoice(bill));
+    if (pdfBtn) pdfBtn.addEventListener("click", () => downloadPdfInvoice(bill));
+    if (prtBtn) prtBtn.addEventListener("click", () => { b.closeModal(); triggerSystemPrint(bill); });
+  }
+
+  function printOrPdfInvoice(bill, isPdf) {
+    if (isPdf) {
+      downloadPdfInvoice(bill);
+      return;
+    }
+    if (isMobileDevice()) {
+      openInvoiceExportModal(bill);
+      return;
+    }
+    triggerSystemPrint(bill);
   }
 
   async function shareInvoice(bill) {
@@ -756,22 +1237,25 @@
       if (b) b.notify("Add at least one product before sharing.", "warning");
       return;
     }
-    const itemLines = bill.items.map((it, i) =>
-      (i + 1) + ". " + it.name + " × " + it.qty + " = ₹" + fmtNum(it.amount)
-    ).join("\n");
-    const text =
-      "*" + SHOP_INFO.name + "*\n" +
-      "Invoice: " + bill.invoiceNo + "\n" +
-      "Date: " + bill.dateStr + " " + bill.timeStr + "\n" +
-      "Customer: " + bill.customerName + (bill.customerPhone ? " (" + bill.customerPhone + ")" : "") + "\n\n" +
-      itemLines + "\n\n" +
-      "Subtotal: ₹" + fmtNum(bill.subtotal) + "\n" +
-      (bill.discount > 0 ? "Discount: −₹" + fmtNum(bill.discount) + "\n" : "") +
-      (bill.previousDue > 0 ? "Previous Due: ₹" + fmtNum(bill.previousDue) + "\n" : "") +
-      "*Total Amount: ₹" + fmtNum(bill.grandTotal) + "*\n" +
-      "Paid (" + bill.paymentMethod + "): ₹" + fmtNum(bill.paidAmount) + "\n" +
-      "*Remaining Due: ₹" + fmtNum(Math.max(0, bill.remainingDue)) + "*\n\n" +
-      "Thank You! Visit Again";
+    const text = buildShareText(bill);
+
+    // Best option for Android & iPhone: share crisp PNG invoice image file directly via native Share Sheet
+    try {
+      const canvas = renderInvoiceCanvas(bill);
+      const pngBlob = await canvasToBlob(canvas, "image/png");
+      const pngFile = typeof File !== "undefined" ? new File([pngBlob], bill.invoiceNo + ".png", { type: "image/png" }) : null;
+
+      if (pngFile && navigator.canShare && navigator.canShare({ files: [pngFile] })) {
+        await navigator.share({
+          files: [pngFile],
+          title: bill.invoiceNo + " - " + SHOP_INFO.name,
+          text
+        });
+        return;
+      }
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
+    }
 
     if (navigator.share) {
       try {
@@ -782,6 +1266,8 @@
       }
     }
 
+    // Desktop fallback: download PNG image + open WhatsApp share
+    await downloadPngInvoice(bill);
     const waPhone = b && bill.customerPhone ? b.whatsappPhone(bill.customerPhone) : "";
     const waUrl = waPhone
       ? "https://wa.me/" + waPhone + "?text=" + encodeURIComponent(text)
@@ -878,22 +1364,7 @@
   }
 
   function openBillViewModal(bill) {
-    const b = bridge();
-    if (!b || !bill) return;
-    b.openModal(
-      bill.invoiceNo,
-      '<div class="bg-modal-preview">' + renderInvoiceMarkup(bill) + "</div>" +
-      '<div class="bg-modal-actions">' +
-        '<button type="button" class="modal-primary" id="bg-modal-print">PRINT / SAVE PDF</button>' +
-        '<button type="button" class="modal-secondary" id="bg-modal-share">SHARE BILL</button>' +
-      "</div>",
-      true,
-      (bill.customerName || "Walk-in Customer") + " · " + (bill.dateStr || "") + " " + (bill.timeStr || "")
-    );
-    const pBtn = document.getElementById("bg-modal-print");
-    const sBtn = document.getElementById("bg-modal-share");
-    if (pBtn) pBtn.addEventListener("click", () => printOrPdfInvoice(bill, false));
-    if (sBtn) sBtn.addEventListener("click", () => shareInvoice(bill));
+    openInvoiceExportModal(bill);
   }
 
   function bindEvents(root) {

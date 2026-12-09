@@ -3904,6 +3904,30 @@ body.dark .report-st-badge.is-paid { color: #86EFAC; }
   margin-top: 14px;
 }
 
+.bg-export-img-wrap {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+.bg-export-img {
+  width: 100%;
+  max-width: 360px;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
+  background: #fff;
+}
+
+.bg-export-tip {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 /* Mobile Responsive Bill Table (Zero horizontal scroll) */
 @media (max-width: 680px) {
   .bg-table thead { display: none; }
