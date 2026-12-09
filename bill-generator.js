@@ -345,12 +345,12 @@
 
         '<div class="inv-totals">' +
           '<div class="inv-total-line"><span>Subtotal:</span><span>' + fmtNum(bill.subtotal) + "</span></div>" +
-          '<div class="inv-total-line"><span>Discount:</span><span>(−) ' + fmtNum(bill.discount) + "</span></div>" +
-          '<div class="inv-total-line"><span>Previous Due:</span><span>' + fmtNum(bill.previousDue) + "</span></div>" +
+          '<div class="inv-total-line inv-disc-line"><span>Discount:</span><span>(−) ' + fmtNum(bill.discount) + "</span></div>" +
+          '<div class="inv-total-line inv-prev-due-line"><span>Previous Due:</span><span>' + fmtNum(bill.previousDue) + "</span></div>" +
           '<div class="inv-divider"></div>' +
           '<div class="inv-grand-line"><span>TOTAL AMOUNT:</span><span>' + fmtNum(bill.grandTotal) + "</span></div>" +
-          '<div class="inv-total-line"><span>Paid Amount (' + esc(bill.paymentMethod || "Cash") + "):</span><span>" + fmtNum(bill.paidAmount) + "</span></div>" +
-          '<div class="inv-total-line inv-due-line"><span>' + remLabel + "</span><span>" + fmtNum(Math.abs(bill.remainingDue)) + "</span></div>" +
+          '<div class="inv-total-line inv-paid-line"><span>Paid Amount (' + esc(bill.paymentMethod || "Cash") + "):</span><span>" + fmtNum(bill.paidAmount) + "</span></div>" +
+          '<div class="inv-total-line ' + (bill.remainingDue > 0 ? "inv-due-line" : "inv-paid-line") + '"><span>' + remLabel + "</span><span>" + fmtNum(Math.abs(bill.remainingDue)) + "</span></div>" +
           savedLine +
         "</div>" +
 
@@ -747,31 +747,70 @@
     const CONTENT_W = W - PAD * 2;
     const FONT = '"Courier New", Courier, monospace';
 
+    const COL_BRAND = "#0B4DA2";
+    const COL_BRAND_LINE = "rgba(11, 77, 162, 0.30)";
+    const COL_HEAD_BG = "#EFF6FF";
+    const COL_CARD_BG = "#F8FAFC";
+    const COL_BORDER = "#CBD5E1";
+    const COL_TEXT = "#0F172A";
+    const COL_MUTED = "#334155";
+    const COL_DIM = "#475569";
+    const COL_GREEN = "#15803D";
+    const COL_RED = "#DC2626";
+
     const measureCanvas = document.createElement("canvas");
     measureCanvas.width = W;
     measureCanvas.height = 100;
     const mctx = measureCanvas.getContext("2d");
 
+    const drawRoundRect = (ctx, x, y, w, h, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    };
+
     const drawPass = (ctx, dryRun) => {
-      let y = PAD;
+      let y = PAD + 10;
 
       if (!dryRun) {
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, W, ctx.canvas.height);
-        ctx.fillStyle = "#111111";
-        ctx.strokeStyle = "#111111";
+        const H = ctx.canvas.height;
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, W, H);
+
+        // Top royal navy accent ribbon
+        const topBar = ctx.createLinearGradient(0, 0, W, 0);
+        topBar.addColorStop(0, "#0B3B8C");
+        topBar.addColorStop(0.5, "#1D4ED8");
+        topBar.addColorStop(1, "#0EA5E9");
+        ctx.fillStyle = topBar;
+        ctx.fillRect(0, 0, W, 8);
+
+        // Clean crisp inner frame
+        ctx.strokeStyle = COL_BORDER;
+        ctx.lineWidth = 2;
+        drawRoundRect(ctx, 18, 22, W - 36, H - 40, 18);
+        ctx.stroke();
       }
 
       // Top-right phone
-      ctx.font = "700 22px " + FONT;
+      ctx.font = "700 21px " + FONT;
       if (!dryRun) {
+        ctx.fillStyle = COL_BRAND;
         ctx.textAlign = "right";
         ctx.textBaseline = "top";
         ctx.fillText("Phone: " + SHOP_INFO.phone, W - PAD, y);
       }
       y += 42;
 
-      // Shop title with square
+      // Shop title with royal navy square emblem
       ctx.font = "800 34px " + FONT;
       const titleText = SHOP_INFO.name;
       const titleW = ctx.measureText(titleText).width;
@@ -780,7 +819,14 @@
       const totalTitleW = sqSize + sqGap + titleW;
       if (!dryRun) {
         const startX = (W - totalTitleW) / 2;
-        ctx.fillRect(startX, y + 5, sqSize, sqSize);
+        const sqGrad = ctx.createLinearGradient(startX, y + 4, startX + sqSize, y + 4 + sqSize);
+        sqGrad.addColorStop(0, "#0B4DA2");
+        sqGrad.addColorStop(1, "#1D4ED8");
+        ctx.fillStyle = sqGrad;
+        drawRoundRect(ctx, startX, y + 5, sqSize, sqSize, 5);
+        ctx.fill();
+
+        ctx.fillStyle = COL_TEXT;
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
         ctx.fillText(titleText, startX + sqSize + sqGap, y);
@@ -788,108 +834,148 @@
       y += 52;
 
       // Address lines
-      ctx.font = "700 21px " + FONT;
-      const addrLines = wrapCanvasText(ctx, SHOP_INFO.address, CONTENT_W - 20);
+      ctx.font = "700 20px " + FONT;
+      const addrLines = wrapCanvasText(ctx, SHOP_INFO.address, CONTENT_W - 24);
       addrLines.forEach((line) => {
         if (!dryRun) {
+          ctx.fillStyle = COL_MUTED;
           ctx.textAlign = "center";
           ctx.fillText(line, W / 2, y);
         }
-        y += 30;
+        y += 29;
       });
       y += 4;
 
       // Business name & GPS
       const gpsText = "Business Name: ■ " + SHOP_INFO.name + " GPS Coordinates: " + SHOP_INFO.gps;
-      const gpsLines = wrapCanvasText(ctx, gpsText, CONTENT_W - 20);
+      const gpsLines = wrapCanvasText(ctx, gpsText, CONTENT_W - 24);
       gpsLines.forEach((line) => {
         if (!dryRun) {
+          ctx.fillStyle = COL_DIM;
           ctx.textAlign = "center";
           ctx.fillText(line, W / 2, y);
         }
-        y += 30;
+        y += 28;
       });
       y += 4;
 
       // Email
       if (!dryRun) {
+        ctx.fillStyle = COL_BRAND;
         ctx.textAlign = "center";
         ctx.fillText(SHOP_INFO.email, W / 2, y);
       }
-      y += 46;
-
-      // Bill No + Date/Time row
-      ctx.font = "700 22px " + FONT;
-      if (!dryRun) {
-        ctx.textAlign = "left";
-        ctx.fillText("Bill No:", PAD, y);
-        ctx.textAlign = "right";
-        ctx.fillText("Date: " + (bill.dateStr || ""), W - PAD, y);
-      }
-      y += 30;
-      ctx.font = "400 22px " + FONT;
-      if (!dryRun) {
-        ctx.textAlign = "left";
-        ctx.fillText(bill.invoiceNo || "", PAD, y);
-        ctx.textAlign = "right";
-        ctx.fillText(bill.timeStr || "", W - PAD, y);
-      }
       y += 44;
 
-      // Customer info
+      // Meta + Customer crisp card
+      const metaCardTop = y;
+      y += 18;
+
+      ctx.font = "700 21px " + FONT;
+      if (!dryRun) {
+        ctx.fillStyle = COL_BRAND;
+        ctx.textAlign = "left";
+        ctx.fillText("Bill No:", PAD + 16, y);
+        ctx.textAlign = "right";
+        ctx.fillText("Date: " + (bill.dateStr || ""), W - PAD - 16, y);
+      }
+      y += 29;
+      ctx.font = "700 21px " + FONT;
+      if (!dryRun) {
+        ctx.fillStyle = COL_TEXT;
+        ctx.textAlign = "left";
+        ctx.fillText(bill.invoiceNo || "", PAD + 16, y);
+        ctx.textAlign = "right";
+        ctx.fillText(bill.timeStr || "", W - PAD - 16, y);
+      }
+      y += 38;
+
       const drawLabeled = (label, val) => {
-        ctx.font = "700 23px " + FONT;
+        ctx.font = "700 22px " + FONT;
         const lw = ctx.measureText(label).width;
         if (!dryRun) {
+          ctx.fillStyle = COL_BRAND;
           ctx.textAlign = "left";
-          ctx.fillText(label, PAD, y);
+          ctx.fillText(label, PAD + 16, y);
         }
-        ctx.font = "400 23px " + FONT;
-        const valLines = wrapCanvasText(ctx, val, CONTENT_W - lw - 10);
+        ctx.font = "700 22px " + FONT;
+        const valLines = wrapCanvasText(ctx, val, CONTENT_W - lw - 44);
         valLines.forEach((line, i) => {
           if (!dryRun) {
+            ctx.fillStyle = COL_TEXT;
             ctx.textAlign = "left";
-            ctx.fillText(line, i === 0 ? PAD + lw + 8 : PAD, y);
+            ctx.fillText(line, i === 0 ? PAD + 16 + lw + 8 : PAD + 16, y);
           }
-          y += 32;
+          y += 30;
         });
       };
       drawLabeled("Customer:", bill.customerName || "Walk-in Customer");
       y += 4;
       drawLabeled("Customer Mobile:", bill.customerPhone || "—");
-      y += 22;
+      y += 14;
 
-      // BILL heading
-      ctx.font = "800 28px " + FONT;
+      const metaCardH = y - metaCardTop;
       if (!dryRun) {
+        ctx.save();
+        ctx.globalCompositeOperation = "destination-over";
+        ctx.fillStyle = COL_CARD_BG;
+        drawRoundRect(ctx, PAD, metaCardTop, CONTENT_W, metaCardH, 14);
+        ctx.fill();
+        ctx.restore();
+        ctx.strokeStyle = COL_BORDER;
+        ctx.lineWidth = 1.5;
+        drawRoundRect(ctx, PAD, metaCardTop, CONTENT_W, metaCardH, 14);
+        ctx.stroke();
+      }
+      y += 26;
+
+      // BILL heading with flanking rules
+      ctx.font = "800 27px " + FONT;
+      if (!dryRun) {
+        ctx.strokeStyle = COL_BRAND_LINE;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(PAD, y + 13);
+        ctx.lineTo(W / 2 - 58, y + 13);
+        ctx.moveTo(W / 2 + 58, y + 13);
+        ctx.lineTo(W - PAD, y + 13);
+        ctx.stroke();
+
+        ctx.fillStyle = COL_BRAND;
         ctx.textAlign = "center";
         ctx.fillText("BILL", W / 2, y);
       }
       y += 46;
 
       // Table column X coordinates
-      const colItemX = PAD;
-      const colItemMaxW = 340;
-      const colQtyX = PAD + 425;
-      const colMrpX = PAD + 565;
-      const colAmtX = W - PAD;
+      const colItemX = PAD + 12;
+      const colItemMaxW = 325;
+      const colQtyX = PAD + 420;
+      const colMrpX = PAD + 560;
+      const colAmtX = W - PAD - 12;
 
-      // Table header
-      ctx.font = "800 22px " + FONT;
+      // Table header bar
       if (!dryRun) {
-        ctx.textAlign = "left";
-        ctx.fillText("Item", colItemX, y);
-        ctx.textAlign = "center";
-        ctx.fillText("Qty", colQtyX, y);
-        ctx.textAlign = "right";
-        ctx.fillText("MRP", colMrpX, y);
-        ctx.fillText("Amount", colAmtX, y);
+        ctx.fillStyle = COL_HEAD_BG;
+        drawRoundRect(ctx, PAD, y - 8, CONTENT_W, 42, 10);
+        ctx.fill();
       }
-      y += 34;
+      ctx.font = "800 21px " + FONT;
+      if (!dryRun) {
+        ctx.fillStyle = COL_BRAND;
+        ctx.textAlign = "left";
+        ctx.fillText("Item", colItemX, y + 3);
+        ctx.textAlign = "center";
+        ctx.fillText("Qty", colQtyX, y + 3);
+        ctx.textAlign = "right";
+        ctx.fillText("MRP", colMrpX, y + 3);
+        ctx.fillText("Amount", colAmtX, y + 3);
+      }
+      y += 42;
 
       if (!dryRun) {
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = "#111111";
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = COL_BRAND;
         ctx.beginPath();
         ctx.moveTo(PAD, y);
         ctx.lineTo(W - PAD, y);
@@ -897,45 +983,45 @@
       }
       y += 18;
 
-      // Table rows
+      // Table rows (all bold, crisp standard charcoal-black)
       const items = Array.isArray(bill.items) ? bill.items : [];
       if (!items.length) {
-        ctx.font = "400 21px " + FONT;
+        ctx.font = "700 21px " + FONT;
         if (!dryRun) {
-          ctx.fillStyle = "#666666";
+          ctx.fillStyle = COL_DIM;
           ctx.textAlign = "center";
           ctx.fillText("No items", W / 2, y);
-          ctx.fillStyle = "#111111";
         }
         y += 42;
       } else {
         items.forEach((item) => {
           const lineAmt = roundMoney((Number(item.price) || 0) * (Number(item.qty) || 1) - (Number(item.discount) || 0));
-          ctx.font = "400 22px " + FONT;
+          ctx.font = "700 21px " + FONT;
           const nameLines = wrapCanvasText(ctx, item.name || "", colItemMaxW);
           const rowStartY = y;
 
           nameLines.forEach((line) => {
             if (!dryRun) {
+              ctx.fillStyle = COL_TEXT;
               ctx.textAlign = "left";
               ctx.fillText(line, colItemX, y);
             }
-            y += 30;
+            y += 29;
           });
 
           if (Number(item.discount) > 0) {
-            ctx.font = "400 18px " + FONT;
+            ctx.font = "700 18px " + FONT;
             if (!dryRun) {
-              ctx.fillStyle = "#555555";
+              ctx.fillStyle = COL_GREEN;
               ctx.textAlign = "left";
               ctx.fillText("Disc: -₹" + fmtNum(item.discount), colItemX, y);
-              ctx.fillStyle = "#111111";
             }
-            y += 26;
+            y += 25;
           }
 
-          ctx.font = "400 22px " + FONT;
+          ctx.font = "700 21px " + FONT;
           if (!dryRun) {
+            ctx.fillStyle = COL_TEXT;
             ctx.textAlign = "center";
             ctx.fillText(String(item.qty || 1), colQtyX, rowStartY);
             ctx.textAlign = "right";
@@ -946,7 +1032,7 @@
           y += 10;
           if (!dryRun) {
             ctx.lineWidth = 1.2;
-            ctx.strokeStyle = "#d4d4d8";
+            ctx.strokeStyle = "#E2E8F0";
             ctx.beginPath();
             ctx.moveTo(PAD, y);
             ctx.lineTo(W - PAD, y);
@@ -956,60 +1042,81 @@
         });
       }
 
-      y += 6;
+      y += 10;
 
-      // Summary rows
-      const drawSummaryLine = (label, value, bold, fontSize, italic) => {
-        ctx.font = (italic ? "italic " : "") + (bold ? "800 " : "400 ") + (fontSize || 23) + "px " + FONT;
+      // Summary card
+      const sumTop = y;
+      y += 18;
+      const drawSummaryLine = (label, value, weight, fontSize, italic, labelColor, valColor) => {
+        ctx.font = (italic ? "italic " : "") + (weight || "700") + " " + (fontSize || 22) + "px " + FONT;
         if (!dryRun) {
-          ctx.fillStyle = "#111111";
+          ctx.fillStyle = labelColor || COL_MUTED;
           ctx.textAlign = "left";
-          ctx.fillText(label, PAD, y);
+          ctx.fillText(label, PAD + 16, y);
+          ctx.fillStyle = valColor || COL_TEXT;
           ctx.textAlign = "right";
-          ctx.fillText(value, W - PAD, y);
+          ctx.fillText(value, W - PAD - 16, y);
         }
-        y += (fontSize || 23) + 14;
+        y += (fontSize || 22) + 14;
       };
 
-      drawSummaryLine("Subtotal:", fmtNum(bill.subtotal), false, 23, false);
-      drawSummaryLine("Discount:", "(-) " + fmtNum(bill.discount), false, 23, false);
-      drawSummaryLine("Previous Due:", fmtNum(bill.previousDue), false, 23, false);
+      drawSummaryLine("Subtotal:", fmtNum(bill.subtotal), "700", 22, false, COL_MUTED, COL_TEXT);
+      drawSummaryLine("Discount:", "(-) " + fmtNum(bill.discount), "700", 22, false, COL_MUTED, Number(bill.discount) > 0 ? COL_GREEN : COL_TEXT);
+      drawSummaryLine("Previous Due:", fmtNum(bill.previousDue), "700", 22, false, Number(bill.previousDue) > 0 ? COL_RED : COL_MUTED, Number(bill.previousDue) > 0 ? COL_RED : COL_TEXT);
 
       y += 4;
       if (!dryRun) {
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = "#111111";
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = COL_BRAND;
         ctx.beginPath();
-        ctx.moveTo(PAD, y);
-        ctx.lineTo(W - PAD, y);
+        ctx.moveTo(PAD + 14, y);
+        ctx.lineTo(W - PAD - 14, y);
         ctx.stroke();
       }
-      y += 20;
+      y += 18;
 
-      drawSummaryLine("TOTAL AMOUNT:", fmtNum(bill.grandTotal), true, 28, false);
-      drawSummaryLine("Paid Amount (" + (bill.paymentMethod || "Cash") + "):", fmtNum(bill.paidAmount), false, 22, false);
+      drawSummaryLine("TOTAL AMOUNT:", fmtNum(bill.grandTotal), "800", 28, false, COL_BRAND, COL_BRAND);
+      drawSummaryLine("Paid Amount (" + (bill.paymentMethod || "Cash") + "):", fmtNum(bill.paidAmount), "800", 22, false, COL_GREEN, COL_GREEN);
       const remLabel = bill.remainingDue < 0 ? "Advance Credit:" : "Remaining Due:";
-      drawSummaryLine(remLabel, fmtNum(Math.abs(bill.remainingDue)), true, 23, false);
+      const remCol = bill.remainingDue > 0 ? COL_RED : COL_GREEN;
+      drawSummaryLine(remLabel, fmtNum(Math.abs(bill.remainingDue)), "800", 24, false, remCol, remCol);
 
       if (Number(bill.discount) > 0) {
-        y += 6;
-        drawSummaryLine("Your Total Saved Amount:", fmtNum(bill.discount), false, 21, true);
+        y += 4;
+        drawSummaryLine("Your Total Saved Amount:", fmtNum(bill.discount), "700", 20, true, COL_GREEN, COL_GREEN);
+      }
+
+      y += 8;
+      const sumH = y - sumTop;
+      if (!dryRun) {
+        ctx.save();
+        ctx.globalCompositeOperation = "destination-over";
+        ctx.fillStyle = COL_CARD_BG;
+        drawRoundRect(ctx, PAD, sumTop, CONTENT_W, sumH, 14);
+        ctx.fill();
+        ctx.restore();
+        ctx.strokeStyle = COL_BORDER;
+        ctx.lineWidth = 1.5;
+        drawRoundRect(ctx, PAD, sumTop, CONTENT_W, sumH, 14);
+        ctx.stroke();
       }
 
       // Footer
-      y += 26;
+      y += 28;
       ctx.font = "800 22px " + FONT;
       if (!dryRun) {
+        ctx.fillStyle = COL_TEXT;
         ctx.textAlign = "center";
         ctx.fillText("Thank You! Visit Again", W / 2, y);
       }
       y += 32;
-      ctx.font = "700 20px " + FONT;
+      ctx.font = "700 19px " + FONT;
       if (!dryRun) {
+        ctx.fillStyle = COL_DIM;
         ctx.textAlign = "center";
         ctx.fillText("This is a computer generated invoice", W / 2, y);
       }
-      y += PAD + 16;
+      y += PAD + 14;
 
       return y;
     };
