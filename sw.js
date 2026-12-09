@@ -1,10 +1,10 @@
-const CACHE_NAME = 'mh-cash-pwa-v3';
+const CACHE_NAME = 'mh-cash-pwa-v4';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
-  './bill-generator.js',
+  './styles.css?v=4',
+  './app.js?v=4',
+  './bill-generator.js?v=4',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
@@ -19,7 +19,7 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
-// Activate: clean up old caches
+// Activate: clean up all old caches immediately
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
@@ -33,7 +33,7 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Fetch: network-only for API calls, network-first for navigation, cache-first for static assets
+// Fetch: network-only for API/catalog, network-first for HTML/JS/CSS/manifest, cache-first for icons
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
@@ -43,22 +43,29 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for HTML page navigations so iOS Safari and installed PWAs pick up updates
-  if (request.mode === 'navigate') {
+  const isSameOrigin = url.origin === self.location.origin;
+  const isAppShell =
+    request.mode === 'navigate' ||
+    (isSameOrigin && /\.(html|js|css|json)$/i.test(url.pathname));
+
+  if (isAppShell) {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-cache' })
         .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200 && url.origin === self.location.origin) {
+          if (networkResponse && networkResponse.status === 200 && isSameOrigin) {
             const responseClone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', responseClone));
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, responseClone));
           }
           return networkResponse;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() =>
+          caches.match(request).then((cached) => cached || (request.mode === 'navigate' ? caches.match('./index.html') : undefined))
+        )
     );
     return;
   }
 
+  // Cache-first for static images/icons
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
       if (cachedResponse) {
@@ -66,11 +73,7 @@ self.addEventListener('fetch', (event) => {
       }
       return fetch(request)
         .then((networkResponse) => {
-          if (
-            networkResponse &&
-            networkResponse.status === 200 &&
-            url.origin === self.location.origin
-          ) {
+          if (networkResponse && networkResponse.status === 200 && isSameOrigin) {
             const responseClone = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, responseClone));
           }
