@@ -3985,3 +3985,526 @@ body.dark .report-st-badge.is-paid { color: #86EFAC; }
     top: 0;
   }
 }
+
+
+/* ===================== ULTRA-RICH 3D BILL GENERATOR UPGRADE ===================== */
+.bill-screen {
+  background:
+    radial-gradient(circle at 12% 4%, rgba(37, 99, 235, 0.11), transparent 36%),
+    radial-gradient(circle at 88% 18%, rgba(16, 185, 129, 0.10), transparent 34%);
+}
+
+.bg-card {
+  position: relative;
+  overflow: visible;
+  padding: 20px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 26px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.96) 0%, rgba(242, 247, 255, 0.90) 100%);
+  box-shadow:
+    0 22px 44px -16px rgba(11, 59, 140, 0.18),
+    0 8px 18px -6px rgba(15, 23, 42, 0.08),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -3px 0 rgba(15, 36, 84, 0.06);
+  transition: transform 0.22s cubic-bezier(.22, 1, .36, 1), box-shadow 0.22s ease;
+}
+
+.bg-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 22px;
+  right: 22px;
+  height: 3px;
+  border-radius: 0 0 999px 999px;
+  background: linear-gradient(90deg, #1d4ed8, #0ea5e9, #10b981);
+  opacity: 0.88;
+}
+
+.bg-card-step2::before {
+  background: linear-gradient(90deg, #0ea5e9, #10b981, #2563eb);
+}
+
+.bg-card:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 28px 54px -16px rgba(11, 59, 140, 0.22),
+    0 12px 22px -8px rgba(15, 23, 42, 0.10),
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    inset 0 -3px 0 rgba(15, 36, 84, 0.07);
+}
+
+body.dark .bg-card {
+  border-color: rgba(148, 163, 184, 0.18);
+  background: linear-gradient(160deg, rgba(17, 29, 56, 0.95) 0%, rgba(10, 20, 42, 0.92) 100%);
+  box-shadow:
+    0 24px 48px -16px rgba(2, 6, 23, 0.72),
+    0 8px 18px -6px rgba(2, 6, 23, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.10),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.36);
+}
+
+.bg-card-head h3 {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+}
+
+.bg-step-pill {
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #0b4da2 0%, #2563eb 55%, #0ea5e9 100%);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  box-shadow:
+    0 5px 12px -2px rgba(37, 99, 235, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+.bg-step-teal {
+  background: linear-gradient(135deg, #0284c7 0%, #0d9488 60%, #10b981 100%);
+  box-shadow:
+    0 5px 12px -2px rgba(13, 148, 136, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+.bg-3d-btn, .bg-ghost-btn {
+  min-height: 38px;
+  padding: 0 15px;
+  border: 1px solid rgba(37, 99, 235, 0.22);
+  border-radius: 13px;
+  background: linear-gradient(180deg, #ffffff 0%, #eaf1ff 100%);
+  color: #0d47a1;
+  font-size: 12.5px;
+  font-weight: 800;
+  box-shadow:
+    0 4px 0 rgba(29, 78, 216, 0.16),
+    0 8px 16px -4px rgba(29, 78, 216, 0.18),
+    inset 0 1px 0 #ffffff;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.bg-3d-btn:hover, .bg-ghost-btn:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 5px 0 rgba(29, 78, 216, 0.20),
+    0 12px 20px -4px rgba(29, 78, 216, 0.24),
+    inset 0 1px 0 #ffffff;
+}
+
+.bg-3d-btn:active, .bg-ghost-btn:active {
+  transform: translateY(2px);
+  box-shadow:
+    0 1px 0 rgba(29, 78, 216, 0.16),
+    0 3px 8px -2px rgba(29, 78, 216, 0.18);
+}
+
+body.dark .bg-3d-btn, body.dark .bg-ghost-btn {
+  border-color: rgba(96, 165, 250, 0.28);
+  background: linear-gradient(180deg, rgba(30, 58, 118, 0.72) 0%, rgba(18, 37, 78, 0.85) 100%);
+  color: #93c5fd;
+  box-shadow:
+    0 4px 0 rgba(2, 6, 23, 0.55),
+    0 8px 16px -4px rgba(2, 6, 23, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* 3D Recessed Search Inputs with Icon */
+.bg-search-ico {
+  position: absolute;
+  left: 14px;
+  display: inline-flex;
+  color: var(--blue-bright);
+  opacity: 0.78;
+  pointer-events: none;
+}
+
+.bg-search-wrap input {
+  min-height: 50px;
+  padding: 0 42px 0 42px;
+  border: 1.5px solid rgba(148, 163, 184, 0.34);
+  border-radius: 16px;
+  background: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%);
+  box-shadow:
+    inset 0 2px 5px rgba(15, 23, 42, 0.06),
+    0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.bg-search-wrap input:focus {
+  border-color: #2563eb;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 4px rgba(37, 99, 235, 0.16),
+    0 10px 24px -8px rgba(37, 99, 235, 0.28),
+    inset 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+body.dark .bg-search-wrap input {
+  border-color: rgba(148, 163, 184, 0.22);
+  background: linear-gradient(180deg, rgba(7, 15, 34, 0.85) 0%, rgba(13, 25, 52, 0.9) 100%);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+/* Ultra-Rich 3D VIP Customer Card */
+.bg-cust-card {
+  position: relative;
+  overflow: hidden;
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: 20px;
+  border: 1px solid rgba(59, 130, 246, 0.34);
+  background:
+    radial-gradient(circle at 92% 10%, rgba(56, 189, 248, 0.22), transparent 44%),
+    radial-gradient(circle at 6% 95%, rgba(16, 185, 129, 0.16), transparent 44%),
+    linear-gradient(135deg, #eef5ff 0%, #f6fbff 52%, #ecfdf5 100%);
+  box-shadow:
+    0 16px 32px -12px rgba(29, 78, 216, 0.22),
+    0 4px 10px -2px rgba(15, 23, 42, 0.06),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -3px 0 rgba(29, 78, 216, 0.10);
+}
+
+body.dark .bg-cust-card {
+  border-color: rgba(96, 165, 250, 0.32);
+  background:
+    radial-gradient(circle at 92% 10%, rgba(56, 189, 248, 0.18), transparent 44%),
+    radial-gradient(circle at 6% 95%, rgba(16, 185, 129, 0.14), transparent 44%),
+    linear-gradient(135deg, rgba(19, 39, 82, 0.92) 0%, rgba(12, 28, 60, 0.94) 100%);
+  box-shadow:
+    0 18px 34px -12px rgba(2, 6, 23, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.4);
+}
+
+.bg-cust-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.bg-cust-avatar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #0b4da2 0%, #2563eb 60%, #0ea5e9 100%);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: .03em;
+  box-shadow:
+    0 8px 18px -4px rgba(37, 99, 235, 0.5),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.4);
+}
+
+.bg-cust-name {
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.bg-cust-due-pill {
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: .01em;
+}
+
+.bg-cust-due-pill.is-due {
+  background: linear-gradient(135deg, #e11d48 0%, #f43f5e 100%);
+  color: #ffffff;
+  box-shadow:
+    0 6px 14px -2px rgba(225, 29, 72, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.bg-cust-due-pill.is-clear {
+  background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+  color: #ffffff;
+  box-shadow:
+    0 6px 14px -2px rgba(16, 185, 129, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.bg-cust-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.bg-cust-tile {
+  display: grid;
+  gap: 2px;
+  padding: 9px 12px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.68);
+  box-shadow:
+    0 4px 10px -4px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+body.dark .bg-cust-tile {
+  border-color: rgba(148, 163, 184, 0.16);
+  background: rgba(9, 18, 38, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.bg-tile-lbl {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--muted);
+}
+
+.bg-cust-tile strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Live Catalog Status Pill & Custom Item 3D Pill */
+.bg-live-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.10);
+  border: 1px solid rgba(16, 185, 129, 0.22);
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.bg-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #10b981;
+  box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55);
+  animation: bgPulseDot 1.8s infinite;
+}
+
+@keyframes bgPulseDot {
+  0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+  70% { box-shadow: 0 0 0 7px rgba(16, 185, 129, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
+
+.bg-custom-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(37, 99, 235, 0.24);
+  background: linear-gradient(180deg, #ffffff 0%, #eff6ff 100%);
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 3px 8px -2px rgba(37, 99, 235, 0.18), inset 0 1px 0 #fff;
+}
+
+body.dark .bg-custom-pill {
+  background: rgba(30, 58, 118, 0.55);
+  border-color: rgba(96, 165, 250, 0.3);
+  color: #93c5fd;
+}
+
+/* 3D Recessed Empty Items Tray */
+.bg-empty-items {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 24px 16px;
+  border: 1.5px dashed rgba(59, 130, 246, 0.30);
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(239, 246, 255, 0.65) 0%, rgba(255, 255, 255, 0.8) 100%);
+  box-shadow: inset 0 3px 10px rgba(15, 23, 42, 0.05);
+}
+
+body.dark .bg-empty-items {
+  border-color: rgba(96, 165, 250, 0.22);
+  background: linear-gradient(180deg, rgba(8, 16, 36, 0.6) 0%, rgba(14, 27, 56, 0.5) 100%);
+  box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+
+.bg-empty-orb {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 2px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #ffffff 0%, #e0edff 100%);
+  font-size: 20px;
+  box-shadow:
+    0 8px 16px -4px rgba(37, 99, 235, 0.22),
+    inset 0 1.5px 0 #ffffff;
+}
+
+body.dark .bg-empty-orb {
+  background: linear-gradient(135deg, rgba(30, 58, 118, 0.8), rgba(15, 32, 70, 0.9));
+}
+
+.bg-empty-items strong {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.bg-empty-items span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* 3D Tactile Action Buttons */
+.bg-act-btn {
+  box-shadow:
+    0 4px 0 rgba(15, 23, 42, 0.10),
+    0 8px 16px -6px rgba(15, 23, 42, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.bg-act-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.12);
+}
+
+.bg-act-primary {
+  box-shadow:
+    0 4px 0 #083573,
+    0 12px 22px -6px rgba(26, 111, 232, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.bg-act-save {
+  box-shadow:
+    0 4px 0 #047857,
+    0 12px 22px -6px rgba(16, 185, 129, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* Mobile Browser & Touch Optimization for 3D Bill Generator */
+.bg-card-head,
+.bg-cust-card-top,
+.bg-catalog-meta {
+  flex-wrap: wrap;
+}
+
+.bg-3d-btn,
+.bg-ghost-btn,
+.bg-custom-pill,
+.bg-act-btn,
+.bg-qty-btn,
+.bg-chip-btn,
+.bg-hist-btn {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bg-dropdown {
+  max-height: min(260px, 42dvh);
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (hover: none) {
+  .bg-card:hover,
+  .bg-3d-btn:hover,
+  .bg-ghost-btn:hover {
+    transform: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .bill-screen {
+    padding: 12px 10px calc(106px + env(safe-area-inset-bottom));
+  }
+  .bg-layout,
+  .bg-main-col {
+    gap: 12px;
+  }
+  .bg-card {
+    padding: 15px 13px;
+    border-radius: 20px;
+  }
+  .bg-card::before {
+    left: 16px;
+    right: 16px;
+  }
+  .bg-card-head {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .bg-card-head h3 {
+    font-size: 16.5px;
+  }
+  .bg-3d-btn,
+  .bg-ghost-btn {
+    min-height: 40px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+  .bg-search-wrap input {
+    min-height: 48px;
+    font-size: 16px;
+    border-radius: 14px;
+  }
+  .bg-cust-card {
+    padding: 13px;
+    border-radius: 16px;
+  }
+  .bg-cust-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    font-size: 13.5px;
+  }
+  .bg-cust-name {
+    font-size: 15.5px;
+  }
+  .bg-cust-due-pill {
+    padding: 5px 11px;
+    font-size: 12px;
+  }
+  .bg-cust-meta {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .bg-cust-tile strong {
+    white-space: normal;
+    word-break: break-word;
+  }
+  .bg-live-status {
+    max-width: 100%;
+    font-size: 11px;
+  }
+  .bg-custom-pill {
+    min-height: 36px;
+    padding: 0 12px;
+  }
+  .bg-empty-items {
+    padding: 18px 12px;
+  }
+  .bg-act-btn {
+    min-height: 46px;
+    font-size: 13px;
+  }
+  .bg-hist-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bg-hist-btn {
+    min-height: 40px;
+  }
+  .inv-sheet {
+    padding: 14px 12px 16px;
+    font-size: 11.5px;
+  }
+}

@@ -1,10 +1,10 @@
-const CACHE_NAME = 'mh-cash-pwa-v6';
+const CACHE_NAME = 'mh-cash-pwa-v8';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
-  './styles.css?v=6',
-  './app.js?v=6',
-  './bill-generator.js?v=6',
+  './styles.css?v=8',
+  './app.js?v=8',
+  './bill-generator.js?v=8',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',

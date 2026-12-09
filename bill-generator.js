@@ -366,18 +366,21 @@
     const container = document.getElementById("bill-screen");
     if (!container) return;
 
+    const searchSvg = '<span class="bg-search-ico" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>';
+
     container.innerHTML =
       '<div class="bg-layout">' +
         '<div class="bg-main-col">' +
           /* 1. Customer Selection Card */
-          '<section class="bg-card" aria-label="Customer selection">' +
+          '<section class="bg-card bg-card-3d bg-card-step1" aria-label="Customer selection">' +
             '<div class="bg-card-head">' +
-              '<div><span class="bg-step-pill">STEP 1</span><h3>Customer Details</h3></div>' +
-              '<button class="bg-ghost-btn" type="button" id="bg-new-bill-btn">New Bill</button>' +
+              '<div class="bg-head-title"><span class="bg-step-pill">STEP 1</span><h3>Customer Details</h3></div>' +
+              '<button class="bg-ghost-btn bg-3d-btn" type="button" id="bg-new-bill-btn">+ New Bill</button>' +
             "</div>" +
             '<div class="bg-combo" id="bg-customer-combo">' +
               '<label class="bg-field-label" for="bg-customer-search">Search existing customer</label>' +
               '<div class="bg-search-wrap">' +
+                searchSvg +
                 '<input id="bg-customer-search" type="search" autocomplete="off" placeholder="Search by name, mobile, or address…">' +
                 '<button class="bg-clear-btn" id="bg-customer-clear" type="button" aria-label="Clear customer" hidden>×</button>' +
               "</div>" +
@@ -387,21 +390,22 @@
           "</section>" +
 
           /* 2. Product Selection Card */
-          '<section class="bg-card" aria-label="Product selection">' +
+          '<section class="bg-card bg-card-3d bg-card-step2" aria-label="Product selection">' +
             '<div class="bg-card-head">' +
-              '<div><span class="bg-step-pill">STEP 2</span><h3>Add Products</h3></div>' +
-              '<button class="bg-ghost-btn" type="button" id="bg-refresh-products">Sync Catalog</button>' +
+              '<div class="bg-head-title"><span class="bg-step-pill bg-step-teal">STEP 2</span><h3>Add Products</h3></div>' +
+              '<button class="bg-ghost-btn bg-3d-btn" type="button" id="bg-refresh-products">↻ Sync Catalog</button>' +
             "</div>" +
             '<div class="bg-combo" id="bg-product-combo">' +
               '<label class="bg-field-label" for="bg-product-search">Add Product (M.H Chocolate Shop)</label>' +
               '<div class="bg-search-wrap">' +
+                searchSvg +
                 '<input id="bg-product-search" type="search" autocomplete="off" placeholder="Search chocolate, jar, jelly, candy…">' +
               "</div>" +
               '<div class="bg-dropdown bg-product-dropdown" id="bg-product-dropdown" role="listbox" hidden></div>' +
             "</div>" +
             '<div class="bg-catalog-meta">' +
-              '<span id="bg-product-status">Loading M.H Chocolate Shop products…</span>' +
-              '<button class="bg-link-btn" type="button" id="bg-add-custom-item">+ Custom Item</button>' +
+              '<span class="bg-live-status"><span class="bg-live-dot" aria-hidden="true"></span><span id="bg-product-status">Loading M.H Chocolate Shop products…</span></span>' +
+              '<button class="bg-link-btn bg-custom-pill" type="button" id="bg-add-custom-item">+ Custom Item</button>' +
             "</div>" +
 
             /* 3. Bill Table */
@@ -493,20 +497,25 @@
 
     if (draft.customerId) {
       draft.previousDue = getSelectedCustomerDue(draft.customerId);
+      const words = String(draft.customerName || "?").trim().split(/\s+/).filter(Boolean);
+      const avatarText = words.length > 1 ? (words[0][0] + words[words.length - 1][0]).toUpperCase() : (words[0] || "?").slice(0, 2).toUpperCase();
       wrap.innerHTML =
         '<div class="bg-cust-card">' +
           '<div class="bg-cust-card-top">' +
-            '<div>' +
-              '<strong class="bg-cust-name">' + esc(draft.customerName) + "</strong>" +
-              '<span class="bg-cust-id">ID: ' + esc(draft.customerId) + "</span>" +
+            '<div class="bg-cust-identity">' +
+              '<span class="bg-cust-avatar" aria-hidden="true">' + esc(avatarText) + "</span>" +
+              '<div>' +
+                '<strong class="bg-cust-name">' + esc(draft.customerName) + "</strong>" +
+                '<span class="bg-cust-id">ID: ' + esc(draft.customerId) + "</span>" +
+              "</div>" +
             "</div>" +
             '<span class="bg-cust-due-pill' + (draft.previousDue > 0 ? " is-due" : " is-clear") + '">' +
-              (draft.previousDue > 0 ? "Due: " + fmtInr(draft.previousDue) : "No Due") +
+              (draft.previousDue > 0 ? "Due: " + fmtInr(draft.previousDue) : "All Clear") +
             "</span>" +
           "</div>" +
           '<div class="bg-cust-meta">' +
-            '<span><strong>Mobile:</strong> ' + esc(draft.customerPhone || "Not added") + "</span>" +
-            '<span><strong>Address:</strong> ' + esc(draft.customerAddress || "Not added") + "</span>" +
+            '<div class="bg-cust-tile"><span class="bg-tile-lbl">Mobile</span><strong>' + esc(draft.customerPhone || "Not added") + "</strong></div>" +
+            '<div class="bg-cust-tile"><span class="bg-tile-lbl">Address</span><strong>' + esc(draft.customerAddress || "Not added") + "</strong></div>" +
           "</div>" +
         "</div>";
     } else {
@@ -593,7 +602,12 @@
     if (!wrap) return;
 
     if (!draft.items.length) {
-      wrap.innerHTML = '<div class="bg-empty-items">Search and select products above to build the invoice.</div>';
+      wrap.innerHTML =
+        '<div class="bg-empty-items">' +
+          '<span class="bg-empty-orb" aria-hidden="true">🧾</span>' +
+          '<strong>Your invoice basket is empty</strong>' +
+          '<span>Search and select products above to build the invoice.</span>' +
+        "</div>";
       return;
     }
 
