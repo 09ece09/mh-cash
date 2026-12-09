@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0B4DA2">
+    <meta name="application-name" content="mh-cash">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="mh-cash">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="format-detection" content="telephone=no">
+    <meta name="description" content="mh-cash — Mobile-first and desktop-friendly customer billing and due management app.">
+    <title>mh-cash</title>
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+    <link rel="icon" type="image/svg+xml" href="./icon.svg">
+    <link rel="apple-touch-icon" sizes="180x180" href="./icon-192.png">
+    <link rel="apple-touch-icon" href="./icon-192.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <!-- Authentication Screen -->
+    <section class="auth-screen" id="auth-screen" aria-labelledby="auth-title">
+      <div class="auth-backdrop-glow" aria-hidden="true"></div>
+      <div class="auth-card" role="region" aria-label="Sign in to mh-cash">
+        <div class="auth-card-top">
+          <div class="auth-brand">
+            <img class="auth-logo" src="icon.svg" alt="mh-cash logo" width="52" height="52">
+            <div>
+              <span class="auth-badge">CUSTOMER ACCOUNTS</span>
+              <h1 id="auth-title">mh-cash</h1>
+            </div>
+          </div>
+          <button class="icon-chip theme-toggle-btn" id="auth-theme-toggle" type="button" data-action="toggle-theme" aria-label="Switch color theme" title="Toggle dark or light mode"></button>
+        </div>
+
+        <p class="auth-subtitle">Sign in with your account username and access token to sync your private customer records securely.</p>
+
+        <form id="auth-form" class="auth-form" novalidate>
+          <label class="auth-field" for="auth-username">
+            <span>Username <b class="required-mark">*</b></span>
+            <div class="auth-input-wrap">
+              <span class="auth-input-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
+              </span>
+              <input id="auth-username" name="username" type="text" autocomplete="username" required maxlength="80" placeholder="Enter username">
+            </div>
+          </label>
+
+          <label class="auth-field" for="auth-token">
+            <span>Access Token <b class="required-mark">*</b></span>
+            <div class="auth-input-wrap">
+              <span class="auth-input-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </span>
+              <input id="auth-token" name="token" type="password" autocomplete="current-password" required maxlength="256" placeholder="Enter access token">
+              <button class="auth-eye-btn" id="auth-eye-btn" type="button" data-action="toggle-token-visibility" aria-label="Show access token" aria-pressed="false"></button>
+            </div>
+          </label>
+
+          <p class="form-error" id="auth-error" role="alert" hidden></p>
+
+          <div class="auth-actions">
+            <button class="auth-submit-btn" id="auth-submit" type="submit">
+              <span class="auth-submit-label">Sign In</span>
+              <span class="auth-btn-arrow" aria-hidden="true">→</span>
+            </button>
+            <button class="auth-remember-btn" id="auth-remember" type="button" data-action="toggle-remember" aria-pressed="true">
+              <span class="remember-check" aria-hidden="true">✓</span>
+              <span>Remember Session</span>
+            </button>
+          </div>
+          <p class="auth-session-note">Credentials stay in your active browser session only and are cleared when your session ends.</p>
+          <button class="auth-install-btn" id="auth-install-btn" type="button" data-action="install-app" hidden>
+            <span aria-hidden="true">⬇</span>
+            <span>Install mh-cash App</span>
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Full-screen Loading Overlay -->
+    <div class="loading-screen" id="loading-screen" role="status" aria-live="polite" hidden>
+      <div class="loading-card">
+        <img class="loading-logo" src="icon.svg" alt="" width="56" height="56">
+        <div class="loading-spinner" aria-hidden="true"></div>
+        <strong id="loading-title">mh-cash</strong>
+        <p id="loading-message">Verifying access and loading customer records…</p>
+      </div>
+    </div>
+
+    <!-- Main Application Shell -->
+    <div class="app-shell" id="app" hidden>
+      <header class="home-header" id="home-header">
+        <div class="business-bar">
+          <button class="business-button" data-action="open-ledgers" aria-label="Manage business accounts">
+            <img class="brand-avatar" src="icon.svg" alt="" width="34" height="34">
+            <span class="business-copy">
+              <span class="brand-kicker">CUSTOMER ACCOUNTS</span>
+              <span class="business-title-row">
+                <span class="business-name" id="business-name">mh-cash</span>
+                <span class="chevron" aria-hidden="true">⌄</span>
+              </span>
+            </span>
+          </button>
+
+          <div class="header-controls">
+            <span class="sync-pill" id="sync-pill" title="Cloud sync status">
+              <span class="sync-dot" aria-hidden="true"></span>
+              <span id="sync-label">Synced</span>
+            </span>
+            <button class="icon-button header-icon" id="theme-toggle" type="button" data-action="toggle-theme" aria-label="Switch color theme" title="Toggle dark or light mode"></button>
+            <button class="icon-button header-icon" type="button" data-action="cashbook" aria-label="Open cashbook" title="Open Cashbook"></button>
+            <button class="icon-button header-icon signout-icon-btn" type="button" data-action="sign-out" aria-label="Sign out" title="Sign out"></button>
+          </div>
+        </div>
+
+        <nav class="tabs" aria-label="Account type">
+          <button class="tab active" data-tab="customers">Customers</button>
+          <button class="tab" data-tab="suppliers">Suppliers <span class="new-badge">ACCOUNTS</span></button>
+        </nav>
+
+        <section class="summary-card" id="summary-card" aria-label="Dashboard summary"></section>
+      </header>
+
+      <main class="home-screen" id="home-screen">
+        <div class="search-tools">
+          <label class="search-box">
+            <span class="search-icon" aria-hidden="true"></span>
+            <input id="party-search" type="search" autocomplete="off" placeholder="Search customer by name, phone, or address" aria-label="Search customers">
+          </label>
+          <button class="tool-button" type="button" data-action="sort" aria-label="Change sorting" title="Sort"></button>
+          <button class="tool-button pdf-tool" type="button" data-action="print" aria-label="Export PDF report" title="Export PDF">PDF</button>
+        </div>
+
+        <div class="list-meta-bar">
+          <div class="sort-label" id="sort-label"></div>
+          <div class="session-user-chip" id="session-user-chip"></div>
+        </div>
+
+        <!-- Skeleton Loading State -->
+        <div class="list-skeleton" id="list-skeleton" aria-hidden="true" hidden>
+          <div class="skeleton-card"><span class="skeleton-avatar"></span><span class="skeleton-lines"><i></i><i></i></span><span class="skeleton-amount"></span></div>
+          <div class="skeleton-card"><span class="skeleton-avatar"></span><span class="skeleton-lines"><i></i><i></i></span><span class="skeleton-amount"></span></div>
+          <div class="skeleton-card"><span class="skeleton-avatar"></span><span class="skeleton-lines"><i></i><i></i></span><span class="skeleton-amount"></span></div>
+          <div class="skeleton-card"><span class="skeleton-avatar"></span><span class="skeleton-lines"><i></i><i></i></span><span class="skeleton-amount"></span></div>
+        </div>
+
+        <section class="party-list" id="party-list" aria-label="Customers"></section>
+      </main>
+
+      <section class="detail-screen" id="detail-screen" hidden></section>
+
+      <button class="fab" id="add-party-button" type="button" data-action="add-party"></button>
+      <nav class="bottom-nav" id="bottom-nav" aria-label="Main navigation">
+        <button class="nav-item active" type="button" data-action="home">
+          <span class="nav-icon home-icon" aria-hidden="true"></span><span>HOME</span>
+        </button>
+        <button class="nav-item" type="button" data-action="more">
+          <span class="nav-icon more-icon" aria-hidden="true"></span><span>MORE</span>
+        </button>
+      </nav>
+
+      <!-- Success Pulse Feedback -->
+      <div class="success-pulse" id="success-pulse" aria-hidden="true" hidden>
+        <div class="success-pulse-ring">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+        </div>
+      </div>
+
+      <input id="import-file" type="file" accept="application/json,.json" hidden>
+    </div>
+
+    <div id="modal-root"></div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

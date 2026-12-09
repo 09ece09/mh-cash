@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b3b8c"/>
+      <stop offset="55%" stop-color="#1a6fe8"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#e8f1ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="url(#bg)"/>
+  <rect x="28" y="24" width="72" height="80" rx="14" fill="url(#card)" opacity="0.96"/>
+  <rect x="28" y="24" width="14" height="80" rx="7" fill="#072f73" opacity="0.16"/>
+  <path d="M52 44h34M52 56h26" stroke="#1a6fe8" stroke-width="5" stroke-linecap="round"/>
+  <text x="69" y="88" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="30" font-weight="800" fill="#0d56c4">₹</text>
+</svg>
