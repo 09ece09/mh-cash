@@ -33,6 +33,8 @@
   let productsLoading = false;
   let productsSourceLabel = "";
   let mounted = false;
+  let activeMobileStep = "customer";
+  let historySidebarOpen = false;
 
   let draft = createFreshDraft();
 
@@ -409,22 +411,35 @@
     const container = document.getElementById("bill-screen");
     if (!container) return;
 
-    const searchSvg = '<span class="bg-search-ico" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>';
+    const searchSvg = '<span class="bg-search-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>';
 
     container.innerHTML =
-      '<div class="bg-layout">' +
+      /* Ultra-Rich Single-Line Step & History Sidebar Bar */
+      '<div class="bg-single-bar" role="toolbar" aria-label="Bill generator sections">' +
+        '<div class="bg-step-switcher" role="tablist" aria-label="Bill steps">' +
+          '<button type="button" class="bg-step-tab active" role="tab" aria-selected="true" data-bg-step="customer"><span class="bg-step-num">1</span><span>Customer</span></button>' +
+          '<button type="button" class="bg-step-tab" role="tab" aria-selected="false" data-bg-step="products"><span class="bg-step-num">2</span><span>Products</span><span class="bg-tab-pill" id="bg-nav-items-count">0</span></button>' +
+          '<button type="button" class="bg-step-tab" role="tab" aria-selected="false" data-bg-step="summary"><span class="bg-step-num">3</span><span>Summary</span></button>' +
+        "</div>" +
+        '<button type="button" class="bg-hist-drawer-btn" id="bg-history-toggle" aria-expanded="false" aria-controls="bg-history-drawer">' +
+          '<span class="bg-hist-btn-ico" aria-hidden="true">☰</span>' +
+          '<span>History</span>' +
+          '<span class="bg-tab-pill is-blue" id="bg-history-nav-count">0</span>' +
+        "</button>" +
+      "</div>" +
+
+      '<div class="bg-layout" id="bg-layout" data-active-step="customer">' +
         '<div class="bg-main-col">' +
           /* 1. Customer Selection Card */
-          '<section class="bg-card bg-card-3d bg-card-step1" aria-label="Customer selection">' +
-            '<div class="bg-card-head">' +
-              '<div class="bg-head-title"><span class="bg-step-pill">STEP 1</span><h3>Customer Details</h3></div>' +
-              '<button class="bg-ghost-btn bg-3d-btn" type="button" id="bg-new-bill-btn">+ New Bill</button>' +
+          '<section class="bg-card bg-card-3d bg-card-step1" id="bg-sec-customer" data-bg-section="customer" aria-label="Customer selection">' +
+            '<div class="bg-card-head bg-head-inline">' +
+              '<div class="bg-head-title-inline"><span class="bg-step-pill">1</span><h3>Customer Details</h3></div>' +
+              '<button class="bg-ghost-btn bg-3d-btn" type="button" id="bg-new-bill-btn">+ New</button>' +
             "</div>" +
             '<div class="bg-combo" id="bg-customer-combo">' +
-              '<label class="bg-field-label" for="bg-customer-search">Search existing customer</label>' +
               '<div class="bg-search-wrap">' +
                 searchSvg +
-                '<input id="bg-customer-search" type="search" autocomplete="off" placeholder="Search by name, mobile, or address…">' +
+                '<input id="bg-customer-search" type="search" autocomplete="off" placeholder="Search customer name, mobile, or address…">' +
                 '<button class="bg-clear-btn" id="bg-customer-clear" type="button" aria-label="Clear customer" hidden>×</button>' +
               "</div>" +
               '<div class="bg-dropdown" id="bg-customer-dropdown" role="listbox" hidden></div>' +
@@ -433,22 +448,21 @@
           "</section>" +
 
           /* 2. Product Selection Card */
-          '<section class="bg-card bg-card-3d bg-card-step2" aria-label="Product selection">' +
-            '<div class="bg-card-head">' +
-              '<div class="bg-head-title"><span class="bg-step-pill bg-step-teal">STEP 2</span><h3>Add Products</h3></div>' +
-              '<button class="bg-ghost-btn bg-3d-btn" type="button" id="bg-refresh-products">↻ Sync Catalog</button>' +
+          '<section class="bg-card bg-card-3d bg-card-step2" id="bg-sec-products" data-bg-section="products" aria-label="Product selection">' +
+            '<div class="bg-card-head bg-head-inline">' +
+              '<div class="bg-head-title-inline"><span class="bg-step-pill bg-step-teal">2</span><h3>Add Products</h3></div>' +
+              '<button class="bg-ghost-btn bg-3d-btn" type="button" id="bg-refresh-products">↻ Sync</button>' +
             "</div>" +
             '<div class="bg-combo" id="bg-product-combo">' +
-              '<label class="bg-field-label" for="bg-product-search">Add Product (M.H Chocolate Shop)</label>' +
               '<div class="bg-search-wrap">' +
                 searchSvg +
-                '<input id="bg-product-search" type="search" autocomplete="off" placeholder="Search chocolate, jar, jelly, candy…">' +
+                '<input id="bg-product-search" type="search" autocomplete="off" placeholder="Search M.H Chocolate Shop products…">' +
               "</div>" +
               '<div class="bg-dropdown bg-product-dropdown" id="bg-product-dropdown" role="listbox" hidden></div>' +
             "</div>" +
             '<div class="bg-catalog-meta">' +
               '<span class="bg-live-status"><span class="bg-live-dot" aria-hidden="true"></span><span id="bg-product-status">Loading M.H Chocolate Shop products…</span></span>' +
-              '<button class="bg-link-btn bg-custom-pill" type="button" id="bg-add-custom-item">+ Custom Item</button>' +
+              '<button class="bg-link-btn bg-custom-pill" type="button" id="bg-add-custom-item">+ Custom</button>' +
             "</div>" +
 
             /* 3. Bill Table */
@@ -456,9 +470,9 @@
           "</section>" +
 
           /* 4 & 5. Calculation & Payment Card */
-          '<section class="bg-card" aria-label="Calculation and payment">' +
-            '<div class="bg-card-head">' +
-              '<div><span class="bg-step-pill">STEP 3</span><h3>Bill Summary &amp; Payment</h3></div>' +
+          '<section class="bg-card bg-card-3d bg-card-step3" id="bg-sec-summary" data-bg-section="summary" aria-label="Calculation and payment">' +
+            '<div class="bg-card-head bg-head-inline">' +
+              '<div class="bg-head-title-inline"><span class="bg-step-pill">3</span><h3>Summary &amp; Payment</h3></div>' +
               '<span class="bg-inv-badge" id="bg-inv-badge"></span>' +
             "</div>" +
             '<div class="bg-calc-grid">' +
@@ -474,20 +488,26 @@
               "</div>" +
 
               '<div class="bg-pay-box">' +
-                '<label class="bg-field-label" for="bg-payment-received">Payment Received (₹)</label>' +
-                '<input id="bg-payment-received" class="bg-pay-input" type="number" inputmode="decimal" min="0" step="any" placeholder="0">' +
+                '<div class="bg-pay-row-2col">' +
+                  '<div>' +
+                    '<label class="bg-field-label" for="bg-payment-received">Paid (₹)</label>' +
+                    '<input id="bg-payment-received" class="bg-pay-input" type="number" inputmode="decimal" min="0" step="any" placeholder="0">' +
+                  "</div>" +
+                  '<div>' +
+                    '<label class="bg-field-label" for="bg-payment-method">Method</label>' +
+                    '<select id="bg-payment-method" class="bg-select">' +
+                      '<option value="Cash">Cash</option>' +
+                      '<option value="UPI">UPI</option>' +
+                      '<option value="Bank Transfer">Bank Transfer</option>' +
+                      '<option value="Other">Other</option>' +
+                    "</select>" +
+                  "</div>" +
+                "</div>" +
                 '<div class="bg-quick-pay">' +
                   '<button type="button" class="bg-chip-btn" data-bg-quickpay="full">Full Total</button>' +
                   '<button type="button" class="bg-chip-btn" data-bg-quickpay="bill">Bill Only</button>' +
                   '<button type="button" class="bg-chip-btn" data-bg-quickpay="zero">₹0 (Due)</button>' +
                 "</div>" +
-                '<label class="bg-field-label" for="bg-payment-method">Payment Method</label>' +
-                '<select id="bg-payment-method" class="bg-select">' +
-                  '<option value="Cash">Cash</option>' +
-                  '<option value="UPI">UPI</option>' +
-                  '<option value="Bank Transfer">Bank Transfer</option>' +
-                  '<option value="Other">Other</option>' +
-                "</select>" +
                 '<div class="bg-remaining-pill" id="bg-remaining-pill">' +
                   '<span>Remaining Due</span>' +
                   '<strong id="bg-calc-remaining">₹0.00</strong>' +
@@ -504,28 +524,31 @@
               '<button type="button" class="bg-act-btn bg-act-share" data-bg-action="share">Share Bill</button>' +
             "</div>" +
           "</section>" +
-
-          /* 9. Bill History */
-          '<section class="bg-card" aria-label="Recent bills">' +
-            '<div class="bg-card-head">' +
-              '<div><span class="bg-step-pill">HISTORY</span><h3>Recent Bills</h3></div>' +
-              '<span class="bg-count-badge" id="bg-history-count">0</span>' +
-            "</div>" +
-            '<div id="bg-history-list" class="bg-history-list"></div>' +
-          "</section>" +
         "</div>" +
 
         /* 6. Live Invoice Preview Column */
         '<aside class="bg-preview-col" id="bg-preview-section" aria-label="Live bill preview">' +
           '<div class="bg-card bg-preview-card">' +
-            '<div class="bg-card-head">' +
-              '<div><span class="bg-step-pill">LIVE PREVIEW</span><h3>Invoice Preview</h3></div>' +
-              '<button class="bg-ghost-btn" type="button" data-bg-action="print">Print</button>' +
+            '<div class="bg-card-head bg-head-inline">' +
+              '<div class="bg-head-title-inline"><span class="bg-step-pill">LIVE</span><h3>Invoice Preview</h3></div>' +
+              '<button class="bg-ghost-btn bg-3d-btn" type="button" data-bg-action="print">Print</button>' +
             "</div>" +
             '<div id="bg-live-preview" class="bg-live-preview"></div>' +
           "</div>" +
         "</aside>" +
-      "</div>";
+      "</div>" +
+
+      /* 9. Recent Bills History Sidebar Drawer */
+      '<div class="bg-drawer-backdrop" id="bg-drawer-backdrop" hidden></div>' +
+      '<aside class="bg-history-drawer" id="bg-history-drawer" aria-label="Recent bills history" aria-hidden="true">' +
+        '<div class="bg-drawer-head">' +
+          '<div class="bg-head-title-inline"><span class="bg-step-pill">HISTORY</span><h3>Recent Bills</h3><span class="bg-count-badge" id="bg-history-count">0</span></div>' +
+          '<button type="button" class="bg-drawer-close" id="bg-drawer-close" aria-label="Close history sidebar">×</button>' +
+        "</div>" +
+        '<div class="bg-drawer-body">' +
+          '<div id="bg-history-list" class="bg-history-list"></div>' +
+        "</div>" +
+      "</aside>";
 
     bindEvents(container);
     mounted = true;
@@ -699,6 +722,7 @@
     };
 
     setText("bg-inv-badge", draft.invoiceNo);
+    setText("bg-nav-items-count", String(draft.items.length));
     setText("bg-calc-subtotal", "₹" + fmtNum(totals.subtotal));
     setText("bg-calc-discount", "−₹" + fmtNum(totals.discount));
     setText("bg-calc-prev-due", "₹" + fmtNum(totals.previousDue));
@@ -757,13 +781,43 @@
     );
   }
 
+  function setHistorySidebar(open) {
+    historySidebarOpen = Boolean(open);
+    const drawer = document.getElementById("bg-history-drawer");
+    const backdrop = document.getElementById("bg-drawer-backdrop");
+    const toggle = document.getElementById("bg-history-toggle");
+    if (drawer) {
+      drawer.classList.toggle("is-open", historySidebarOpen);
+      drawer.setAttribute("aria-hidden", String(!historySidebarOpen));
+    }
+    if (backdrop) backdrop.hidden = !historySidebarOpen;
+    if (toggle) toggle.setAttribute("aria-expanded", String(historySidebarOpen));
+  }
+
+  function setActiveStep(step) {
+    activeMobileStep = step || "customer";
+    const layout = document.getElementById("bg-layout");
+    if (layout) layout.dataset.activeStep = activeMobileStep;
+    document.querySelectorAll(".bg-step-tab").forEach((btn) => {
+      const isAct = btn.dataset.bgStep === activeMobileStep;
+      btn.classList.toggle("active", isAct);
+      btn.setAttribute("aria-selected", String(isAct));
+    });
+    if (window.innerWidth >= 960) {
+      const sec = document.getElementById("bg-sec-" + activeMobileStep);
+      if (sec) sec.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+
   function renderHistory() {
     const listEl = document.getElementById("bg-history-list");
     const countEl = document.getElementById("bg-history-count");
+    const navCountEl = document.getElementById("bg-history-nav-count");
     const b = bridge();
     if (!listEl || !b) return;
     const bills = b.getBills();
     if (countEl) countEl.textContent = String(bills.length);
+    if (navCountEl) navCountEl.textContent = String(bills.length);
 
     if (!bills.length) {
       listEl.innerHTML = '<div class="bg-empty-items">No saved bills yet. Click <strong>Save Bill</strong> to store an invoice here.</div>';
@@ -1663,6 +1717,22 @@
 
     root.addEventListener("click", (event) => {
       const target = event.target;
+
+      const stepBtn = target.closest("[data-bg-step]");
+      if (stepBtn) {
+        setActiveStep(stepBtn.dataset.bgStep);
+        return;
+      }
+
+      if (target.closest("#bg-history-toggle")) {
+        setHistorySidebar(!historySidebarOpen);
+        return;
+      }
+
+      if (target.closest("#bg-drawer-close") || target.id === "bg-drawer-backdrop") {
+        setHistorySidebar(false);
+        return;
+      }
 
       const pickCust = target.closest("[data-bg-pick-customer]");
       if (pickCust) {
