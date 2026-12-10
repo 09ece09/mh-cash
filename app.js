@@ -22,6 +22,7 @@
     activeTab: "customers",
     parties: [],
     bills: [],
+    customVillages: [],
     ledgers: [],
     activeLedgerId: ""
   };
@@ -171,6 +172,46 @@
     if (!words.length) return "?";
     return (words.length === 1 ? words[0].slice(0, 1) : words[0][0] + words[words.length - 1][0]).toUpperCase();
   }
+  function isSafePhoto(value) {
+    if (typeof value !== "string") return false;
+    const s = value.trim();
+    return s.startsWith("data:image/") || /^https?:\/\//i.test(s);
+  }
+  function avatarMarkup(party, extraClass) {
+    const cls = "avatar" + (extraClass ? " " + extraClass : "") + (party && isSafePhoto(party.photo) ? " has-photo" : "");
+    if (party && isSafePhoto(party.photo)) {
+      return '<span class="' + cls + '"><img class="avatar-img" src="' + esc(party.photo) + '" alt="' + esc(party.name || "") + '" loading="lazy"></span>';
+    }
+    return '<span class="' + cls + '">' + esc(initials(party ? party.name : "")) + "</span>";
+  }
+  function compressAvatarImage(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !file.type || !file.type.startsWith("image/")) {
+        reject(new Error("Please choose a valid image file."));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Could not read image."));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Could not load image."));
+        img.onload = () => {
+          const size = 160;
+          const canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+          const minDim = Math.min(img.width, img.height);
+          const sx = Math.floor((img.width - minDim) / 2);
+          const sy = Math.floor((img.height - minDim) / 2);
+          ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+          resolve(canvas.toDataURL("image/jpeg", 0.78));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
   function relativeTime(value) {
     const time = new Date(value).getTime();
     if (!Number.isFinite(time)) return "No activity yet";
@@ -288,6 +329,7 @@
       type: raw.type === "supplier" ? "supplier" : "customer",
       name: raw.name.trim() || "Unnamed",
       phone: typeof raw.phone === "string" ? raw.phone.trim() : "",
+      photo: isSafePhoto(raw.photo) ? raw.photo.trim() : "",
       address,
       village: address,
       notes,
@@ -295,6 +337,34 @@
       updatedAt,
       transactions
     };
+  }
+
+  function getAllVillages() {
+    const map = new Map();
+    const add = (v) => {
+      const clean = String(v || "").trim();
+      if (!clean || clean.toLowerCase() === "other") return;
+      const key = clean.toLowerCase();
+      if (!map.has(key)) map.set(key, clean);
+    };
+    VILLAGES.forEach(add);
+    (Array.isArray(state.customVillages) ? state.customVillages : []).forEach(add);
+    (Array.isArray(state.parties) ? state.parties : []).forEach((p) => add(p && (p.address || p.village)));
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+  }
+
+  function addVillageToList(name, silent) {
+    const clean = String(name || "").trim();
+    if (!clean || clean.toLowerCase() === "other") return "";
+    const existing = getAllVillages().find((v) => v.toLowerCase() === clean.toLowerCase());
+    if (existing) return existing;
+    if (!Array.isArray(state.customVillages)) state.customVillages = [];
+    state.customVillages.push(clean);
+    persistLocal();
+    if (!silent) {
+      syncCustomerData('"' + clean + '" added to village list.');
+    }
+    return clean;
   }
 
   function normalizeState(data) {
@@ -311,6 +381,7 @@
         : data.activeTab === "bills" ? "bills" : "customers",
       parties,
       bills: Array.isArray(data.bills) ? data.bills : [],
+      customVillages: Array.isArray(data.customVillages) ? data.customVillages : [],
       ledgers: Array.isArray(data.ledgers) ? data.ledgers : [],
       activeLedgerId: typeof data.activeLedgerId === "string" ? data.activeLedgerId : ""
     };
@@ -324,6 +395,7 @@
           id: party.id,
           name: party.name,
           phone: party.phone || "",
+          photo: isSafePhoto(party.photo) ? party.photo : "",
           address: party.address || party.village || "",
           youWillGive: balance > 0 ? roundMoney(balance) : 0,
           youWillGet: balance < 0 ? roundMoney(Math.abs(balance)) : 0,
@@ -334,7 +406,8 @@
           transactions: Array.isArray(party.transactions) ? party.transactions : []
         };
       }),
-      bills: Array.isArray(state.bills) ? state.bills : []
+      bills: Array.isArray(state.bills) ? state.bills : [],
+      customVillages: Array.isArray(state.customVillages) ? state.customVillages : []
     };
   }
 
@@ -409,18 +482,18 @@
     });
     if (response.status === 404) {
       fileSha = null;
-      return { exists: false, customers: [], bills: [] };
+      return { exists: false, customers: [], bills: [], customVillages: [] };
     }
     if (!response.ok) {
       throw new Error("Could not load customer records. Please verify your token permissions.");
     }
     const data = await response.json();
     fileSha = data.sha || null;
-    if (!data.content) return { exists: true, customers: [], bills: [] };
+    if (!data.content) return { exists: true, customers: [], bills: [], customVillages: [] };
     const decoded = base64ToUtf8(data.content);
     const parsed = JSON.parse(decoded);
     const normalized = normalizeState(parsed);
-    return { exists: true, customers: normalized.parties, bills: normalized.bills || [] };
+    return { exists: true, customers: normalized.parties, bills: normalized.bills || [], customVillages: normalized.customVillages || [] };
   }
 
   async function putRemoteCustomers(commitMessage) {
@@ -551,6 +624,7 @@
       const remote = await fetchRemoteCustomers(token);
       state.parties = remote.customers;
       state.bills = Array.isArray(remote.bills) ? remote.bills : [];
+      state.customVillages = Array.isArray(remote.customVillages) ? remote.customVillages : [];
       if (!remote.exists) {
         showLoading("Preparing customer data file…");
         await putRemoteCustomers("Initialize customer-data.json");
@@ -744,7 +818,7 @@
       const cardTone = isDue ? "tone-due" : (isPaid ? "tone-paid" : "");
       const addr = party.address || party.village || "";
       return '<article class="party-row ' + cardTone + '" data-action="open-party" data-id="' + esc(party.id) + '" tabindex="0" role="button" aria-label="Open ' + esc(party.name) + '">' +
-        '<span class="avatar ' + (index % 2 ? "alt" : "") + '">' + esc(initials(party.name)) + '</span>' +
+        avatarMarkup(party, index % 2 ? "alt" : "") +
         '<span class="party-main"><span class="party-name">' + esc(party.name) + '</span><span class="party-time">' +
           (addr ? esc(addr) + " · " : "") + esc(relativeTime(party.updatedAt)) + '</span></span>' +
         '<span class="party-balance"><strong class="' + amountClass + '">' + money(balance) + '</strong>' +
@@ -863,7 +937,7 @@
         '<div class="detail-header-inner">' +
           '<button class="back-button" type="button" data-action="back" aria-label="Back to customer list">←</button>' +
           '<div class="detail-person">' +
-            '<span class="avatar">' + esc(initials(party.name)) + '</span>' +
+            avatarMarkup(party, "") +
             '<div class="detail-person-copy">' +
               '<strong>' + esc(party.name) + '</strong>' +
               '<span>Updated ' + esc(relativeTime(party.updatedAt)) + '</span>' +
@@ -956,19 +1030,40 @@
   function openPartyForm(party) {
     const isEdit = Boolean(party);
     const savedAddress = party ? String(party.address || party.village || "") : "";
-    const isPresetVillage = VILLAGES.includes(savedAddress) && savedAddress !== "Other";
+    const allVillages = getAllVillages();
+    const isPresetVillage = allVillages.includes(savedAddress) && savedAddress !== "Other";
     const selectedVillage = isPresetVillage ? savedAddress : (savedAddress ? "Other" : "");
     const currentBal = party ? balanceOf(party) : 0;
     const initDue = currentBal < 0 ? roundMoney(Math.abs(currentBal)) : 0;
     const initReceive = currentBal > 0 ? roundMoney(currentBal) : 0;
     const entityTitle = activeType() === "customer" ? "Customer" : "Supplier";
 
+    const existingPhoto = party && isSafePhoto(party.photo) ? party.photo : "";
+    const previewInner = existingPhoto
+      ? '<img class="avatar-img" src="' + esc(existingPhoto) + '" alt="Profile preview">'
+      : '<span class="avatar-3d-initials">' + esc(party ? initials(party.name) : "?") + '</span>';
+
     modal(
       isEdit ? "Edit " + entityTitle : "Add New " + entityTitle,
       '<form id="party-form" class="party-form-layout" novalidate data-edit-id="' + (party ? esc(party.id) : "") + '" data-init-due="' + esc(initDue) + '" data-init-receive="' + esc(initReceive) + '">' +
-        '<label class="field party-name-field">Customer name <span class="required-mark">*</span>' +
-          '<input name="name" maxlength="80" required value="' + esc(party ? party.name : "") + '" placeholder="e.g. Ramesh Kumar">' +
-        '</label>' +
+        '<div class="avatar-studio-card">' +
+          '<div class="avatar-3d-stage">' +
+            '<div class="avatar-3d-frame' + (existingPhoto ? " has-photo" : "") + '" id="party-avatar-preview">' + previewInner + '</div>' +
+            '<input type="hidden" name="photo" id="party-photo-data" value="' + esc(existingPhoto) + '">' +
+            '<input type="file" id="party-photo-camera" accept="image/*" capture="environment" hidden>' +
+            '<input type="file" id="party-photo-upload" accept="image/*" hidden>' +
+          '</div>' +
+          '<div class="avatar-studio-body">' +
+            '<label class="field party-name-field">Customer name <span class="required-mark">*</span>' +
+              '<input id="party-name-input" name="name" maxlength="80" required value="' + esc(party ? party.name : "") + '" placeholder="e.g. Ramesh Kumar">' +
+            '</label>' +
+            '<div class="avatar-3d-actions">' +
+              '<button type="button" class="avatar-3d-btn is-camera" data-action="party-photo-camera"><span aria-hidden="true">📷</span><span>Camera</span></button>' +
+              '<button type="button" class="avatar-3d-btn is-upload" data-action="party-photo-upload"><span aria-hidden="true">🖼</span><span>Upload</span></button>' +
+              '<button type="button" class="avatar-3d-btn is-remove" id="party-photo-remove" data-action="party-photo-remove"' + (existingPhoto ? "" : " hidden") + '><span aria-hidden="true">✕</span><span>Remove</span></button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
         '<div class="party-contact-grid">' +
           '<div class="field village-field"><label class="field-label" for="village-search">Village <span class="required-mark">*</span></label>' +
             '<div class="village-picker" id="village-picker"><div class="village-input-wrap">' +
@@ -1000,7 +1095,7 @@
             '<span class="amount-card-helper">Money customer has to pay you</span>' +
             '<span class="amount-card-input-wrap">' +
               '<span class="amount-card-currency due-currency" aria-hidden="true">₹</span>' +
-              '<input id="field-add-due" name="youWillGet" type="number" inputmode="decimal" min="0" step="0.01" value="' + esc(initDue) + '" placeholder="0">' +
+              '<input id="field-add-due" name="youWillGet" type="number" inputmode="decimal" min="0" step="0.01" value="' + (initDue > 0 ? esc(initDue) : "") + '" placeholder="0">' +
             '</span>' +
           '</label>' +
           '<label class="amount-card amount-card-receive" for="field-receive">' +
@@ -1011,7 +1106,7 @@
             '<span class="amount-card-helper">Money received from customer</span>' +
             '<span class="amount-card-input-wrap">' +
               '<span class="amount-card-currency receive-currency" aria-hidden="true">₹</span>' +
-              '<input id="field-receive" name="youWillGive" type="number" inputmode="decimal" min="0" step="0.01" value="' + esc(initReceive) + '" placeholder="0">' +
+              '<input id="field-receive" name="youWillGive" type="number" inputmode="decimal" min="0" step="0.01" value="' + (initReceive > 0 ? esc(initReceive) : "") + '" placeholder="0">' +
             '</span>' +
           '</label>' +
         '</div>' +
@@ -1028,6 +1123,53 @@
       isEdit ? "Update " + activeType() + " details and due balances." : "Create a customer account and track due balances."
     );
     renderVillageOptions("");
+    bindPartyPhotoControls();
+  }
+
+  function bindPartyPhotoControls() {
+    const form = $("#party-form", elements.modal);
+    if (!form) return;
+    const camInput = $("#party-photo-camera", form);
+    const upInput = $("#party-photo-upload", form);
+    const photoHidden = $("#party-photo-data", form);
+    const preview = $("#party-avatar-preview", form);
+    const removeBtn = $("#party-photo-remove", form);
+    const nameInput = $("#party-name-input", form);
+
+    const refreshPreview = () => {
+      if (!preview) return;
+      const src = photoHidden ? photoHidden.value : "";
+      if (isSafePhoto(src)) {
+        preview.classList.add("has-photo");
+        preview.innerHTML = '<img class="avatar-img" src="' + esc(src) + '" alt="Profile preview">';
+        if (removeBtn) removeBtn.hidden = false;
+      } else {
+        preview.classList.remove("has-photo");
+        const nm = nameInput ? nameInput.value : "";
+        preview.innerHTML = '<span class="avatar-3d-initials">' + esc(initials(nm)) + "</span>";
+        if (removeBtn) removeBtn.hidden = true;
+      }
+    };
+
+    const handleFile = async (event) => {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = "";
+      if (!file) return;
+      try {
+        const compressed = await compressAvatarImage(file);
+        if (photoHidden) photoHidden.value = compressed;
+        refreshPreview();
+        notify("Profile photo ready.", "success");
+      } catch (err) {
+        notify(err.message || "Could not process photo.", "warning");
+      }
+    };
+
+    if (camInput) camInput.addEventListener("change", handleFile);
+    if (upInput) upInput.addEventListener("change", handleFile);
+    if (nameInput) nameInput.addEventListener("input", () => {
+      if (!photoHidden || !photoHidden.value) refreshPreview();
+    });
   }
 
   function villageOptionMarkup(village, selected, pinIcon) {
@@ -1041,17 +1183,25 @@
     if (!form) return;
     const list = $("#village-options", form);
     const selected = $('input[name="village"]', form).value;
-    const normalizedQuery = String(query || "").trim().toLowerCase();
-    const options = VILLAGES.filter((village) => village !== "Other" && village.toLowerCase().includes(normalizedQuery));
+    const rawQuery = String(query || "").trim();
+    const normalizedQuery = rawQuery.toLowerCase();
+    const allVillages = getAllVillages();
+    const options = allVillages.filter((village) => village.toLowerCase().includes(normalizedQuery));
+    const exactMatch = allVillages.some((village) => village.toLowerCase() === normalizedQuery);
     const pinIcon = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="10" r="2.2" stroke="currentColor" stroke-width="1.7"/></svg>';
     const otherIcon = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z" stroke="currentColor" stroke-width="1.8"/><path d="M12 6.5v5M9.5 9h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
     const arrowIcon = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="m9 18 6-6-6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const addNewOption = (rawQuery && rawQuery.toLowerCase() !== "other" && !exactMatch)
+      ? '<button class="village-option other-village-option" type="button" role="option" aria-selected="false" data-action="add-custom-village" data-value="' + esc(rawQuery) + '">' +
+          '<span class="village-pin other-pin" aria-hidden="true">' + otherIcon + '</span><span class="village-option-copy"><strong>+ Add "' + esc(rawQuery) + '"</strong>' +
+          '<small>Save this village to the list and select it</small></span><span class="village-option-arrow" aria-hidden="true">' + arrowIcon + '</span></button>'
+      : "";
     const otherOption = '<button class="village-option other-village-option" type="button" role="option" aria-selected="' +
       (selected === "Other" ? "true" : "false") + '" data-action="select-village" data-value="Other">' +
       '<span class="village-pin other-pin" aria-hidden="true">' + otherIcon + '</span><span class="village-option-copy"><strong>Other</strong>' +
       '<small>Add a village, city, or address not listed</small></span><span class="village-option-arrow" aria-hidden="true">' + arrowIcon + '</span></button>';
-    list.innerHTML = otherOption + options.map((village) => villageOptionMarkup(village, selected === village, pinIcon)).join("") +
-      (options.length ? "" : '<p class="village-no-results">No matching villages. Choose Other to enter one.</p>');
+    list.innerHTML = addNewOption + otherOption + options.map((village) => villageOptionMarkup(village, selected === village, pinIcon)).join("") +
+      (options.length || addNewOption ? "" : '<p class="village-no-results">No matching villages. Type a name to add it or choose Other.</p>');
     list.scrollTop = 0;
   }
 
@@ -1165,7 +1315,7 @@
       '<form id="settle-form" class="settle-form">' +
         '<div class="settle-summary-card">' +
           '<div class="settle-summary-top">' +
-            '<span class="avatar">' + esc(initials(party.name)) + '</span>' +
+            avatarMarkup(party, "") +
             '<div><strong>' + esc(party.name) + '</strong><small>Full due settlement</small></div>' +
           '</div>' +
           '<div class="settle-figures">' +
@@ -1688,6 +1838,34 @@
         else closeVillageOptions();
         break;
       case "select-village": setVillage(target.dataset.value); break;
+      case "add-custom-village": {
+        const added = addVillageToList(target.dataset.value, false);
+        if (added) setVillage(added);
+        break;
+      }
+      case "party-photo-camera": {
+        const cam = $("#party-photo-camera", elements.modal);
+        if (cam) cam.click();
+        break;
+      }
+      case "party-photo-upload": {
+        const up = $("#party-photo-upload", elements.modal);
+        if (up) up.click();
+        break;
+      }
+      case "party-photo-remove": {
+        const hidden = $("#party-photo-data", elements.modal);
+        const preview = $("#party-avatar-preview", elements.modal);
+        const removeBtn = $("#party-photo-remove", elements.modal);
+        const nameInput = $("#party-name-input", elements.modal);
+        if (hidden) hidden.value = "";
+        if (preview) {
+          preview.classList.remove("has-photo");
+          preview.innerHTML = '<span class="avatar-3d-initials">' + esc(initials(nameInput ? nameInput.value : "")) + "</span>";
+        }
+        if (removeBtn) removeBtn.hidden = true;
+        break;
+      }
       case "open-party": activePartyId = target.dataset.id; render(); break;
       case "toggle-tx-sort":
         txSortOrder = txSortOrder === "desc" ? "asc" : "desc";
@@ -1719,7 +1897,7 @@
         modal(
           "Customer Profile",
           '<div class="profile-sheet-hero ' + statusClass + '">' +
-            '<span class="avatar profile-hero-avatar">' + esc(initials(party.name)) + '</span>' +
+            avatarMarkup(party, "profile-hero-avatar") +
             '<div class="profile-hero-copy">' +
               '<strong>' + esc(party.name) + '</strong>' +
               '<span>' + svgIcon("mapPin", 13) + '<span>' + esc(addr) + '</span></span>' +
@@ -2113,6 +2291,7 @@
       const address = villageInput.value === "Other"
         ? customVillage
         : (villageInput.value || typedAddress);
+      if (address) addVillageToList(address, true);
 
       const dueAmount = roundMoney(data.get("youWillGet"));
       const receiveAmount = roundMoney(data.get("youWillGive"));
@@ -2137,6 +2316,8 @@
 
       const phone = rawPhone;
       const notes = String(data.get("notes") || "").trim();
+      const rawPhoto = String(data.get("photo") || "").trim();
+      const photo = isSafePhoto(rawPhoto) ? rawPhoto : "";
       const now = new Date().toISOString();
 
       setTimeout(() => {
@@ -2145,6 +2326,7 @@
           if (!party) return;
           party.name = name;
           party.phone = phone;
+          party.photo = photo;
           party.address = address;
           party.village = address;
           party.notes = notes;
@@ -2177,6 +2359,7 @@
             type: activeType(),
             name,
             phone,
+            photo,
             address,
             village: address,
             notes,

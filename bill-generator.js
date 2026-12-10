@@ -547,7 +547,7 @@
                 '<div class="bg-calc-row"><span>Subtotal</span><strong id="bg-calc-subtotal">₹0.00</strong></div>' +
                 '<div class="bg-calc-row bg-calc-input-row">' +
                   '<label for="bg-extra-discount">Extra Discount (₹)</label>' +
-                  '<input id="bg-extra-discount" type="number" inputmode="decimal" min="0" step="any" value="0">' +
+                  '<input id="bg-extra-discount" type="number" inputmode="decimal" min="0" step="any" value="" placeholder="0">' +
                 "</div>" +
                 '<div class="bg-calc-row"><span>Total Discount</span><strong class="text-green" id="bg-calc-discount">−₹0.00</strong></div>' +
                 '<div class="bg-calc-row"><span>Previous Due</span><strong class="text-red" id="bg-calc-prev-due">₹0.00</strong></div>' +
@@ -685,13 +685,17 @@
 
     if (draft.customerId) {
       draft.previousDue = getSelectedCustomerDue(draft.customerId);
+      const selectedParty = bridge() ? bridge().getPartyById(draft.customerId) : null;
       const words = String(draft.customerName || "?").trim().split(/\s+/).filter(Boolean);
       const avatarText = words.length > 1 ? (words[0][0] + words[words.length - 1][0]).toUpperCase() : (words[0] || "?").slice(0, 2).toUpperCase();
+      const avatarInner = selectedParty && selectedParty.photo
+        ? '<img class="avatar-img" src="' + esc(selectedParty.photo) + '" alt="' + esc(draft.customerName) + '">'
+        : esc(avatarText);
       wrap.innerHTML =
         '<div class="bg-cust-card">' +
           '<div class="bg-cust-card-top">' +
             '<div class="bg-cust-identity">' +
-              '<span class="bg-cust-avatar" aria-hidden="true">' + esc(avatarText) + "</span>" +
+              '<span class="bg-cust-avatar' + (selectedParty && selectedParty.photo ? " has-photo" : "") + '" aria-hidden="true">' + avatarInner + "</span>" +
               '<div>' +
                 '<strong class="bg-cust-name">' + esc(draft.customerName) + "</strong>" +
                 '<span class="bg-cust-id">ID: ' + esc(draft.customerId) + "</span>" +
@@ -807,7 +811,7 @@
             '<input class="bg-cell-input bg-item-name-input" type="text" value="' + esc(item.name) + '" data-bg-field="name" data-idx="' + idx + '" aria-label="Item name">' +
           "</td>" +
           '<td class="bg-td-num" data-label="Price (₹)">' +
-            '<input class="bg-cell-input" type="number" inputmode="decimal" min="0" step="any" value="' + esc(item.price) + '" data-bg-field="price" data-idx="' + idx + '" aria-label="Price">' +
+            '<input class="bg-cell-input" type="number" inputmode="decimal" min="0" step="any" value="' + (Number(item.price) > 0 ? esc(item.price) : "") + '" placeholder="0" data-bg-field="price" data-idx="' + idx + '" aria-label="Price">' +
           "</td>" +
           '<td class="bg-td-qty" data-label="Qty">' +
             '<div class="bg-qty-ctrl">' +
@@ -817,7 +821,7 @@
             "</div>" +
           "</td>" +
           '<td class="bg-td-num" data-label="Discount (₹)">' +
-            '<input class="bg-cell-input" type="number" inputmode="decimal" min="0" step="any" value="' + esc(item.discount) + '" data-bg-field="discount" data-idx="' + idx + '" aria-label="Discount">' +
+            '<input class="bg-cell-input" type="number" inputmode="decimal" min="0" step="any" value="' + (Number(item.discount) > 0 ? esc(item.discount) : "") + '" placeholder="0" data-bg-field="discount" data-idx="' + idx + '" aria-label="Discount">' +
           "</td>" +
           '<td class="bg-td-amt" data-label="Amount"><strong data-bg-row-amt="' + idx + '">₹' + fmtNum(amt) + "</strong></td>" +
           '<td class="bg-td-act" data-label="Action">' +
@@ -1669,7 +1673,7 @@
     const payMethod = document.getElementById("bg-payment-method");
     if (custSearch) custSearch.value = "";
     if (prodSearch) prodSearch.value = "";
-    if (extraDisc) extraDisc.value = "0";
+    if (extraDisc) extraDisc.value = "";
     if (payInput) payInput.value = "";
     if (payMethod) payMethod.value = "Cash";
     renderCustomerCard();
@@ -1712,7 +1716,7 @@
     }
     const extraDisc = document.getElementById("bg-extra-discount");
     const payInput = document.getElementById("bg-payment-received");
-    if (extraDisc) extraDisc.value = "0";
+    if (extraDisc) extraDisc.value = "";
     if (payInput) payInput.value = "";
 
     renderCustomerCard();
@@ -1942,7 +1946,7 @@
         if (mode === "full") draft.paidAmount = totals.grandTotal;
         else if (mode === "bill") draft.paidAmount = totals.billTotal;
         else draft.paidAmount = 0;
-        payInput.value = draft.paidAmount ? String(draft.paidAmount) : "0";
+        payInput.value = draft.paidAmount > 0 ? String(draft.paidAmount) : "";
         renderCalculationsAndPreview();
         return;
       }

@@ -5629,3 +5629,187 @@ body.dark .bg-drawer-close {
   background: rgba(220, 38, 38, 0.18);
   color: #fca5a5;
 }
+
+/* ===================== ULTRA-3D CUSTOMER PROFILE PHOTO STUDIO ===================== */
+.avatar.has-photo,
+.bg-cust-avatar.has-photo {
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 6px 14px -4px rgba(11, 59, 140, 0.35);
+}
+
+.avatar-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar-studio-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border-radius: 22px;
+  border: 1px solid rgba(59, 130, 246, 0.24);
+  background:
+    radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.18), transparent 46%),
+    radial-gradient(circle at 92% 90%, rgba(37, 99, 235, 0.12), transparent 46%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.96) 0%, rgba(238, 245, 255, 0.92) 100%);
+  box-shadow:
+    0 18px 36px -14px rgba(11, 59, 140, 0.22),
+    0 4px 12px -4px rgba(15, 23, 42, 0.08),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -3px 0 rgba(11, 59, 140, 0.08);
+}
+
+body.dark .avatar-studio-card {
+  border-color: rgba(96, 165, 250, 0.28);
+  background:
+    radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.16), transparent 46%),
+    linear-gradient(155deg, rgba(18, 34, 68, 0.94) 0%, rgba(10, 20, 44, 0.96) 100%);
+  box-shadow:
+    0 20px 38px -14px rgba(2, 6, 23, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.4);
+}
+
+.avatar-3d-stage {
+  display: grid;
+  place-items: center;
+}
+
+.avatar-3d-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 82px;
+  height: 82px;
+  border-radius: 24px;
+  border: 2.5px solid rgba(255, 255, 255, 0.95);
+  background: linear-gradient(145deg, #0b4da2 0%, #2563eb 55%, #0ea5e9 100%);
+  color: #ffffff;
+  overflow: hidden;
+  box-shadow:
+    0 6px 0 rgba(7, 36, 92, 0.28),
+    0 16px 28px -8px rgba(37, 99, 235, 0.52),
+    0 0 0 4px rgba(37, 99, 235, 0.12),
+    inset 0 2px 0 rgba(255, 255, 255, 0.45);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+}
+
+.avatar-3d-frame.has-photo {
+  background: #0f172a;
+}
+
+.avatar-3d-initials {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-shadow: 0 2px 6px rgba(4, 18, 52, 0.35);
+}
+
+.avatar-studio-body {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.avatar-studio-body .party-name-field {
+  margin: 0;
+}
+
+.avatar-3d-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.avatar-3d-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  font-weight: 800;
+  touch-action: manipulation;
+  transition: transform 150ms ease, box-shadow 180ms ease;
+}
+
+.avatar-3d-btn:active {
+  transform: translateY(2px) scale(0.98);
+}
+
+.avatar-3d-btn.is-camera {
+  border: 0;
+  background: linear-gradient(135deg, #0b4da2 0%, #2563eb 60%, #0ea5e9 100%);
+  color: #ffffff;
+  box-shadow:
+    0 3px 0 #083573,
+    0 8px 16px -4px rgba(37, 99, 235, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+
+.avatar-3d-btn.is-upload {
+  border: 1px solid rgba(37, 99, 235, 0.26);
+  background: linear-gradient(180deg, #ffffff 0%, #eaf1ff 100%);
+  color: #0b4da2;
+  box-shadow:
+    0 3px 0 rgba(11, 77, 162, 0.16),
+    0 6px 14px -4px rgba(11, 77, 162, 0.18),
+    inset 0 1px 0 #ffffff;
+}
+
+.avatar-3d-btn.is-remove {
+  border: 1px solid rgba(220, 38, 38, 0.30);
+  background: rgba(220, 38, 38, 0.08);
+  color: #dc2626;
+  box-shadow: 0 3px 0 rgba(220, 38, 38, 0.14);
+}
+
+body.dark .avatar-3d-btn.is-upload {
+  border-color: rgba(96, 165, 250, 0.34);
+  background: linear-gradient(180deg, rgba(30, 58, 118, 0.8) 0%, rgba(15, 32, 70, 0.92) 100%);
+  color: #93c5fd;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+body.dark .avatar-3d-btn.is-remove {
+  border-color: rgba(248, 113, 113, 0.4);
+  background: rgba(220, 38, 38, 0.18);
+  color: #fca5a5;
+}
+
+@media (max-width: 520px) {
+  .avatar-studio-card {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: left;
+    gap: 12px;
+    padding: 14px;
+  }
+  .avatar-3d-frame {
+    width: 76px;
+    height: 76px;
+    border-radius: 22px;
+  }
+  .avatar-studio-body {
+    width: 100%;
+  }
+  .avatar-3d-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .avatar-3d-btn {
+    min-height: 40px;
+  }
+  .avatar-3d-btn.is-remove {
+    grid-column: 1 / -1;
+  }
+}
