@@ -536,22 +536,77 @@
             '<div id="bg-live-preview" class="bg-live-preview"></div>' +
           "</div>" +
         "</aside>" +
-      "</div>" +
+      "</div>";
 
-      /* 9. Recent Bills History Sidebar Drawer */
-      '<div class="bg-drawer-backdrop" id="bg-drawer-backdrop" hidden></div>' +
-      '<aside class="bg-history-drawer" id="bg-history-drawer" aria-label="Recent bills history" aria-hidden="true">' +
-        '<div class="bg-drawer-head">' +
-          '<div class="bg-head-title-inline"><span class="bg-step-pill">HISTORY</span><h3>Recent Bills</h3><span class="bg-count-badge" id="bg-history-count">0</span></div>' +
-          '<button type="button" class="bg-drawer-close" id="bg-drawer-close" aria-label="Close history sidebar">×</button>' +
-        "</div>" +
-        '<div class="bg-drawer-body">' +
-          '<div id="bg-history-list" class="bg-history-list"></div>' +
-        "</div>" +
-      "</aside>";
-
+    ensureHistoryDrawerMounted();
     bindEvents(container);
     mounted = true;
+  }
+
+  function ensureHistoryDrawerMounted() {
+    let backdrop = document.getElementById("bg-drawer-backdrop");
+    let drawer = document.getElementById("bg-history-drawer");
+    if (backdrop && drawer) return;
+
+    backdrop = document.createElement("div");
+    backdrop.id = "bg-drawer-backdrop";
+    backdrop.className = "bg-drawer-backdrop";
+    backdrop.hidden = true;
+
+    drawer = document.createElement("aside");
+    drawer.id = "bg-history-drawer";
+    drawer.className = "bg-history-drawer";
+    drawer.setAttribute("aria-label", "Recent bills history");
+    drawer.setAttribute("aria-hidden", "true");
+    drawer.innerHTML =
+      '<div class="bg-drawer-head">' +
+        '<div class="bg-head-title-inline"><span class="bg-step-pill">HISTORY</span><h3>Recent Bills</h3><span class="bg-count-badge" id="bg-history-count">0</span></div>' +
+        '<button type="button" class="bg-drawer-close" id="bg-drawer-close" aria-label="Close history sidebar">✕ Close</button>' +
+      "</div>" +
+      '<div class="bg-drawer-body">' +
+        '<div id="bg-history-list" class="bg-history-list"></div>' +
+      "</div>";
+
+    document.body.appendChild(backdrop);
+    document.body.appendChild(drawer);
+
+    backdrop.addEventListener("click", () => setHistorySidebar(false));
+    drawer.addEventListener("click", (event) => {
+      const target = event.target;
+      if (target.closest("#bg-drawer-close")) {
+        setHistorySidebar(false);
+        return;
+      }
+      const viewBtn = target.closest("[data-bg-hist-view]");
+      if (viewBtn) {
+        const bill = findBillById(viewBtn.dataset.bgHistView);
+        if (bill) openBillViewModal(bill);
+        return;
+      }
+      const hPrintBtn = target.closest("[data-bg-hist-print]");
+      if (hPrintBtn) {
+        const bill = findBillById(hPrintBtn.dataset.bgHistPrint);
+        if (bill) printOrPdfInvoice(bill, false);
+        return;
+      }
+      const hPdfBtn = target.closest("[data-bg-hist-pdf]");
+      if (hPdfBtn) {
+        const bill = findBillById(hPdfBtn.dataset.bgHistPdf);
+        if (bill) printOrPdfInvoice(bill, true);
+        return;
+      }
+      const hDelBtn = target.closest("[data-bg-hist-del]");
+      if (hDelBtn) {
+        const bill = findBillById(hDelBtn.dataset.bgHistDel);
+        if (bill) openDeleteBillModal(bill);
+      }
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && historySidebarOpen) {
+        setHistorySidebar(false);
+      }
+    });
   }
 
   function renderCustomerCard() {
