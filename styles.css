@@ -5813,3 +5813,54 @@ body.dark .avatar-3d-btn.is-remove {
     grid-column: 1 / -1;
   }
 }
+
+/* ===================== IPHONE & ANDROID STANDALONE APP SAFE-AREA & FLEX LAYOUT FIX ===================== */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+}
+
+.home-header {
+  flex-shrink: 0;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+}
+
+.detail-header {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+}
+
+.home-screen,
+.bill-screen,
+.detail-screen {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto !important;
+}
+
+.home-screen {
+  padding-bottom: calc(156px + env(safe-area-inset-bottom, 0px));
+}
+
+.bill-screen {
+  padding-bottom: calc(126px + env(safe-area-inset-bottom, 0px));
+}
+
+.bottom-nav {
+  bottom: max(14px, calc(env(safe-area-inset-bottom, 0px) + 8px));
+}
+
+.fab {
+  bottom: calc(max(14px, calc(env(safe-area-inset-bottom, 0px) + 8px)) + 68px);
+}
+
+/* Guarantee clearance below iPhone Dynamic Island / Notch status bar in Home Screen App mode */
+body.is-ios-standalone .home-header,
+body.is-ios-standalone .detail-header,
+body.is-ios-standalone .bg-drawer-head {
+  padding-top: max(54px, calc(env(safe-area-inset-top, 0px) + 12px));
+}
+
+body.is-ios-standalone .auth-screen {
+  padding-top: max(54px, calc(env(safe-area-inset-top, 0px) + 16px));
+  padding-bottom: max(28px, calc(env(safe-area-inset-bottom, 0px) + 16px));
+}

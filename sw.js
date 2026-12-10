@@ -1,10 +1,10 @@
-const CACHE_NAME = 'mh-cash-pwa-v25';
+const CACHE_NAME = 'mh-cash-pwa-v26';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
-  './styles.css?v=25',
-  './app.js?v=25',
-  './bill-generator.js?v=25',
+  './styles.css?v=26',
+  './app.js?v=26',
+  './bill-generator.js?v=26',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
@@ -25,7 +25,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key.startsWith('mh-cash-') && key !== CACHE_NAME)
+          .filter((key) => key !== CACHE_NAME)
           .map((key) => caches.delete(key))
       )
     )
@@ -33,7 +33,7 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Fetch: network-only for API/catalog, network-first for HTML/JS/CSS/manifest, cache-first for icons
+// Fetch: network-only for API/catalog, network-first (cache: reload) for HTML/JS/CSS/manifest, cache-first for icons
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
@@ -50,7 +50,7 @@ self.addEventListener('fetch', (event) => {
 
   if (isAppShell) {
     event.respondWith(
-      fetch(request, { cache: 'no-cache' })
+      fetch(request, { cache: 'reload' })
         .then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200 && isSameOrigin) {
             const responseClone = networkResponse.clone();

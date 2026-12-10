@@ -1761,12 +1761,30 @@
       ? '<button class="modal-secondary" type="button" data-action="install-app">INSTALL MH-CASH APP</button>'
       : "";
     modal("More options",
-      '<p class="modal-copy">Signed in as <strong>' + esc(session.username || "User") + '</strong>. Export a backup, import records, or sign out of your session.</p>' +
+      '<p class="modal-copy">Signed in as <strong>' + esc(session.username || "User") + '</strong>. Export a backup, import records, or update the app.</p>' +
       installButton +
+      '<button class="modal-secondary" type="button" data-action="force-refresh">CHECK FOR APP UPDATE</button>' +
       '<button class="modal-primary" type="button" data-action="export">EXPORT BACKUP (JSON)</button>' +
       '<button class="modal-secondary" type="button" data-action="import">IMPORT BACKUP (JSON)</button>' +
       '<button class="modal-secondary" type="button" data-action="toggle-theme">SWITCH LIGHT / DARK MODE</button>' +
       '<button class="modal-danger" type="button" data-action="sign-out">SIGN OUT</button>');
+  }
+
+  async function forceRefreshApp() {
+    closeModal();
+    notify("Checking for latest update…");
+    try {
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ("serviceWorker" in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.update().catch(() => {})));
+      }
+    } catch (e) {}
+    const sep = location.search ? "&" : "?";
+    location.replace(location.pathname + location.search.replace(/[?&]_r=\d+/g, "") + sep + "_r=" + Date.now());
   }
 
   function exportData() {
@@ -1810,6 +1828,7 @@
       }
       case "sign-out": signOut(); break;
       case "install-app": triggerInstallApp(); break;
+      case "force-refresh": forceRefreshApp(); break;
       case "open-ledgers": openLedgerManager(); break;
       case "cashbook": openCashbook(); break;
       case "report": openReport(null); break;
@@ -2492,13 +2511,22 @@
       });
       navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
         .then((reg) => {
-          if (reg && typeof reg.update === "function") reg.update().catch(() => {});
+          if (!reg || typeof reg.update !== "function") return;
+          reg.update().catch(() => {});
+          document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") {
+              reg.update().catch(() => {});
+            }
+          });
         })
         .catch(() => {});
     }
   }
 
   async function init() {
+    if (isIosDevice() && isStandaloneApp()) {
+      document.body.classList.add("is-ios-standalone");
+    }
     initTheme();
     initInstallSupport();
     elements.authEyeBtn.innerHTML = svgIcon("eye", 18);
