@@ -937,7 +937,10 @@
         '<div class="detail-header-inner">' +
           '<button class="back-button" type="button" data-action="back" aria-label="Back to customer list">←</button>' +
           '<div class="detail-person">' +
-            avatarMarkup(party, "") +
+            '<button class="detail-avatar-btn" type="button" data-action="edit-party-photo" aria-label="Update profile photo" title="Update profile photo">' +
+              avatarMarkup(party, "") +
+              '<span class="detail-avatar-cam" aria-hidden="true">📷</span>' +
+            '</button>' +
             '<div class="detail-person-copy">' +
               '<strong>' + esc(party.name) + '</strong>' +
               '<span>Updated ' + esc(relativeTime(party.updatedAt)) + '</span>' +
@@ -1050,16 +1053,16 @@
           '<div class="avatar-3d-stage">' +
             '<div class="avatar-3d-frame' + (existingPhoto ? " has-photo" : "") + '" id="party-avatar-preview">' + previewInner + '</div>' +
             '<input type="hidden" name="photo" id="party-photo-data" value="' + esc(existingPhoto) + '">' +
-            '<input type="file" id="party-photo-camera" accept="image/*" capture="environment" hidden>' +
-            '<input type="file" id="party-photo-upload" accept="image/*" hidden>' +
+            '<input type="file" id="party-photo-camera" accept="image/*" capture="environment" class="sr-file-input">' +
+            '<input type="file" id="party-photo-upload" accept="image/*" class="sr-file-input">' +
           '</div>' +
           '<div class="avatar-studio-body">' +
             '<label class="field party-name-field">Customer name <span class="required-mark">*</span>' +
               '<input id="party-name-input" name="name" maxlength="80" required value="' + esc(party ? party.name : "") + '" placeholder="e.g. Ramesh Kumar">' +
             '</label>' +
             '<div class="avatar-3d-actions">' +
-              '<button type="button" class="avatar-3d-btn is-camera" data-action="party-photo-camera"><span aria-hidden="true">📷</span><span>Camera</span></button>' +
-              '<button type="button" class="avatar-3d-btn is-upload" data-action="party-photo-upload"><span aria-hidden="true">🖼</span><span>Upload</span></button>' +
+              '<label class="avatar-3d-btn is-camera" for="party-photo-camera" role="button" tabindex="0"><span aria-hidden="true">📷</span><span>Camera</span></label>' +
+              '<label class="avatar-3d-btn is-upload" for="party-photo-upload" role="button" tabindex="0"><span aria-hidden="true">🖼</span><span>Upload</span></label>' +
               '<button type="button" class="avatar-3d-btn is-remove" id="party-photo-remove" data-action="party-photo-remove"' + (existingPhoto ? "" : " hidden") + '><span aria-hidden="true">✕</span><span>Remove</span></button>' +
             '</div>' +
           '</div>' +
@@ -1169,6 +1172,78 @@
     if (upInput) upInput.addEventListener("change", handleFile);
     if (nameInput) nameInput.addEventListener("input", () => {
       if (!photoHidden || !photoHidden.value) refreshPreview();
+    });
+  }
+
+  function openQuickPhotoModal(party) {
+    if (!party) return;
+    let pendingPhoto = isSafePhoto(party.photo) ? party.photo : "";
+    const previewHtml = pendingPhoto
+      ? '<img class="avatar-img" src="' + esc(pendingPhoto) + '" alt="' + esc(party.name) + '">'
+      : '<span class="avatar-3d-initials">' + esc(initials(party.name)) + '</span>';
+
+    modal(
+      "Update Profile Photo",
+      '<div class="quick-photo-modal">' +
+        '<div class="avatar-3d-frame quick-photo-frame' + (pendingPhoto ? " has-photo" : "") + '" id="quick-photo-preview">' + previewHtml + '</div>' +
+        '<input type="file" id="quick-photo-camera" accept="image/*" capture="environment" class="sr-file-input">' +
+        '<input type="file" id="quick-photo-upload" accept="image/*" class="sr-file-input">' +
+        '<div class="quick-photo-actions">' +
+          '<label class="avatar-3d-btn is-camera" for="quick-photo-camera" role="button" tabindex="0"><span aria-hidden="true">📷</span><span>Take Photo</span></label>' +
+          '<label class="avatar-3d-btn is-upload" for="quick-photo-upload" role="button" tabindex="0"><span aria-hidden="true">🖼</span><span>Upload Photo</span></label>' +
+          '<button type="button" class="avatar-3d-btn is-remove" id="quick-photo-remove"' + (pendingPhoto ? "" : " hidden") + '><span aria-hidden="true">✕</span><span>Remove Photo</span></button>' +
+        '</div>' +
+        '<p class="modal-copy" style="margin:0;text-align:center">Only updates <strong>' + esc(party.name) + '</strong>’s profile picture. All balances and transaction history remain untouched.</p>' +
+        '<button type="button" class="modal-primary" id="quick-photo-save">SAVE PROFILE PHOTO</button>' +
+      '</div>',
+      true,
+      esc(party.name)
+    );
+
+    const preview = $("#quick-photo-preview", elements.modal);
+    const camInput = $("#quick-photo-camera", elements.modal);
+    const upInput = $("#quick-photo-upload", elements.modal);
+    const removeBtn = $("#quick-photo-remove", elements.modal);
+    const saveBtn = $("#quick-photo-save", elements.modal);
+
+    const renderQuickPreview = () => {
+      if (!preview) return;
+      if (isSafePhoto(pendingPhoto)) {
+        preview.classList.add("has-photo");
+        preview.innerHTML = '<img class="avatar-img" src="' + esc(pendingPhoto) + '" alt="' + esc(party.name) + '">';
+        if (removeBtn) removeBtn.hidden = false;
+      } else {
+        preview.classList.remove("has-photo");
+        preview.innerHTML = '<span class="avatar-3d-initials">' + esc(initials(party.name)) + '</span>';
+        if (removeBtn) removeBtn.hidden = true;
+      }
+    };
+
+    const onFile = async (event) => {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = "";
+      if (!file) return;
+      try {
+        pendingPhoto = await compressAvatarImage(file);
+        renderQuickPreview();
+        notify("Photo selected. Tap Save Profile Photo.", "success");
+      } catch (err) {
+        notify(err.message || "Could not process photo.", "warning");
+      }
+    };
+
+    if (camInput) camInput.addEventListener("change", onFile);
+    if (upInput) upInput.addEventListener("change", onFile);
+    if (removeBtn) removeBtn.addEventListener("click", () => {
+      pendingPhoto = "";
+      renderQuickPreview();
+    });
+    if (saveBtn) saveBtn.addEventListener("click", () => {
+      const targetParty = state.parties.find((p) => p.id === party.id);
+      if (!targetParty) return;
+      targetParty.photo = isSafePhoto(pendingPhoto) ? pendingPhoto : "";
+      closeModal();
+      commitChange("Profile photo updated and synced.");
     });
   }
 
@@ -1892,6 +1967,7 @@
         break;
       case "back": activePartyId = null; render(); break;
       case "edit-party": if (party) openPartyForm(party); break;
+      case "edit-party-photo": if (party) openQuickPhotoModal(party); break;
       case "payment-update": openTransactionForm("GOT", null, true); break;
       case "set-tx-type": {
         const form = $("#transaction-form", elements.modal);
@@ -1951,6 +2027,11 @@
           '<div class="profile-sheet-section-label">ACCOUNT ACTIONS</div>' +
           '<div class="profile-sheet-actions">' +
             (dueAmt > 0 ? '<button class="settle-hero-btn ripple-btn" type="button" data-action="open-settle"><span class="settle-btn-icon" aria-hidden="true">' + svgIcon("checkCircle", 18) + '</span><span class="settle-btn-copy"><strong>Mark as Settled</strong><small>Clear ' + money(dueAmt) + ' full due</small></span><span class="settle-btn-pill">SETTLE</span></button>' : "") +
+            '<button class="profile-action-row ripple-btn" type="button" data-action="edit-party-photo">' +
+              '<span class="profile-action-icon tone-teal" aria-hidden="true"><span style="font-size:15px">📷</span></span>' +
+              '<span class="profile-action-copy"><strong>Update Profile Photo</strong><small>Take photo from camera or upload image</small></span>' +
+              '<span class="profile-action-arrow" aria-hidden="true">' + svgIcon("chevronRight", 16) + '</span>' +
+            '</button>' +
             '<button class="profile-action-row ripple-btn" type="button" data-action="edit-party">' +
               '<span class="profile-action-icon tone-blue" aria-hidden="true">' + svgIcon("edit", 16) + '</span>' +
               '<span class="profile-action-copy"><strong>Edit Customer</strong><small>Update name, village, phone &amp; notes</small></span>' +
