@@ -1,10 +1,10 @@
-const CACHE_NAME = 'mh-cash-pwa-v20';
+const CACHE_NAME = 'mh-cash-pwa-v21';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
-  './styles.css?v=20',
-  './app.js?v=20',
-  './bill-generator.js?v=20',
+  './styles.css?v=21',
+  './app.js?v=21',
+  './bill-generator.js?v=21',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
@@ -25,7 +25,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key !== CACHE_NAME)
+          .filter((key) => key.startsWith('mh-cash-') && key !== CACHE_NAME)
           .map((key) => caches.delete(key))
       )
     )

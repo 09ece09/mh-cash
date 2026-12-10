@@ -5,6 +5,9 @@
   const SHOP_DATA_JSON_URL = SHOP_BASE_URL + "data.json";
   const SHOP_DATA_JSON_ALT_URL = SHOP_BASE_URL + "Data.json";
   const PRODUCTS_CACHE_KEY = "mh_cash_shop_products_cache_v1";
+  const PRODUCTS_IDB_NAME = "mh_cash_shop_products_db";
+  const PRODUCTS_IDB_STORE = "kv";
+  const PRODUCTS_IDB_KEY = "catalog";
 
   const SHOP_INFO = {
     name: "M.H Chocolate Shop",
@@ -183,11 +186,70 @@
     };
   }
 
-  async function fetchLiveShopProducts() {
+  function openProductsCacheDb() {
+    return new Promise((resolve) => {
+      if (typeof indexedDB === "undefined") { resolve(null); return; }
+      try {
+        const req = indexedDB.open(PRODUCTS_IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(PRODUCTS_IDB_STORE)) {
+            db.createObjectStore(PRODUCTS_IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch (e) {
+        resolve(null);
+      }
+    });
+  }
+
+  function readCachedShopProducts() {
+    return openProductsCacheDb().then((db) => {
+      if (!db) return null;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(PRODUCTS_IDB_STORE, "readonly");
+          const req = tx.objectStore(PRODUCTS_IDB_STORE).get(PRODUCTS_IDB_KEY);
+          req.onsuccess = () => {
+            const val = req.result;
+            resolve(val && Array.isArray(val.products) && val.products.length ? val.products : null);
+          };
+          req.onerror = () => resolve(null);
+        } catch (e) {
+          resolve(null);
+        }
+      });
+    });
+  }
+
+  function writeCachedShopProducts(list) {
+    if (!Array.isArray(list) || !list.length) return Promise.resolve(false);
+    // Clean up legacy localStorage cache key so customer ledger storage stays free
+    try { localStorage.removeItem(PRODUCTS_CACHE_KEY); } catch (e) {}
+    return openProductsCacheDb().then((db) => {
+      if (!db) return false;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(PRODUCTS_IDB_STORE, "readwrite");
+          tx.objectStore(PRODUCTS_IDB_STORE).put({ products: list, savedAt: Date.now() }, PRODUCTS_IDB_KEY);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        } catch (e) {
+          resolve(false);
+        }
+      });
+    });
+  }
+
+  async function fetchLiveShopProducts(forceRefresh) {
     const urls = [SHOP_DATA_JSON_URL, SHOP_DATA_JSON_ALT_URL];
     for (let i = 0; i < urls.length; i++) {
       try {
-        const res = await fetch(urls[i] + "?t=" + Date.now(), { cache: "no-store" });
+        const url = forceRefresh ? (urls[i] + "?t=" + Date.now()) : urls[i];
+        const fetchOpts = forceRefresh ? { cache: "no-store" } : { cache: "no-cache" };
+        const res = await fetch(url, fetchOpts);
         if (!res.ok) continue;
         const json = await res.json();
         const list = Array.isArray(json) ? json : (Array.isArray(json && json.products) ? json.products : null);
@@ -204,22 +266,27 @@
     updateProductStatus("Loading M.H Chocolate Shop products…");
 
     try {
-      // 1. Live fetch from production URL: https://09ece09.github.io/chocolate-shop/data.json
-      const fetchedList = await fetchLiveShopProducts();
-      if (fetchedList && fetchedList.length) {
-        try { localStorage.setItem(PRODUCTS_CACHE_KEY, JSON.stringify(fetchedList)); } catch (e) {}
-      }
-
-      // 2. Cached copy or shared-origin mhcs_products fallback if offline
-      let cachedList = null;
-      if (!fetchedList) {
+      // 1. Instant hydration from mh-cash's dedicated IndexedDB cache (read-only copy)
+      let cachedList = await readCachedShopProducts();
+      if (!cachedList) {
         try {
-          const rawCached = localStorage.getItem(PRODUCTS_CACHE_KEY) || localStorage.getItem("mhcs_products");
+          const rawCached = localStorage.getItem(PRODUCTS_CACHE_KEY);
           if (rawCached) {
             const parsed = JSON.parse(rawCached);
             if (Array.isArray(parsed) && parsed.length) cachedList = parsed;
           }
         } catch (e) {}
+      }
+      if (!forceRefresh && cachedList && cachedList.length && !products.length) {
+        products = cachedList.map(normalizeProduct).filter(Boolean);
+        productsSourceLabel = "Cached M.H Chocolate Shop catalog";
+        updateProductStatus(products.length + " products · " + productsSourceLabel);
+      }
+
+      // 2. Live read-only fetch from GitHub Pages: https://09ece09.github.io/chocolate-shop/data.json
+      const fetchedList = await fetchLiveShopProducts(Boolean(forceRefresh));
+      if (fetchedList && fetchedList.length) {
+        writeCachedShopProducts(fetchedList);
       }
 
       const chosen = fetchedList || cachedList || FALLBACK_PRODUCTS;
