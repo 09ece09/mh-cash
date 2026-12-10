@@ -59,11 +59,54 @@
     return "₹" + fmtNum(Math.abs(v));
   }
 
-  function generateInvoiceNumber() {
-    const now = new Date();
-    const ym = String(now.getFullYear()) + String(now.getMonth() + 1).padStart(2, "0");
-    const rand = Math.random().toString(16).slice(2, 8).toUpperCase().padEnd(6, "0");
-    return "INV-" + ym + "-" + rand;
+  function sanitizeInvoicePrefix(customerName) {
+    const cleaned = String(customerName || "")
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 16);
+    return cleaned || "WALKIN";
+  }
+
+  function randomAlphanumericCode(length) {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789";
+    const len = length || 6;
+    let out = "";
+    if (window.crypto && window.crypto.getRandomValues) {
+      const buf = new Uint8Array(len);
+      window.crypto.getRandomValues(buf);
+      for (let i = 0; i < len; i++) out += chars[buf[i] % chars.length];
+    } else {
+      for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    }
+    return out;
+  }
+
+  function formatInvoiceDateDDMMYY(dateObj) {
+    const d = dateObj ? new Date(dateObj) : new Date();
+    const dd = String(d.getDate()).padStart(2, "0");
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const yy = String(d.getFullYear()).slice(-2);
+    return dd + mm + yy;
+  }
+
+  function generateInvoiceNumber(customerName, dateObj) {
+    const prefix = sanitizeInvoicePrefix(customerName);
+    const ddmmyy = formatInvoiceDateDDMMYY(dateObj || new Date());
+    const existing = new Set((bridge() ? bridge().getBills() : []).map((b) => String(b.invoiceNo || "").toUpperCase()));
+    let candidate = "";
+    for (let attempt = 0; attempt < 15; attempt++) {
+      candidate = prefix + "-" + ddmmyy + "-" + randomAlphanumericCode(6);
+      if (!existing.has(candidate)) break;
+    }
+    return candidate;
+  }
+
+  function updateDraftInvoicePrefix(customerName) {
+    const parts = String(draft.invoiceNo || "").split("-");
+    const prefix = sanitizeInvoicePrefix(customerName);
+    const ddmmyy = formatInvoiceDateDDMMYY(new Date());
+    const code = (parts.length === 3 && /^[A-Z0-9]{6,8}$/.test(parts[2])) ? parts[2] : randomAlphanumericCode(6);
+    draft.invoiceNo = prefix + "-" + ddmmyy + "-" + code;
   }
 
   function formatDateParts(isoOrDate) {
@@ -675,6 +718,45 @@
     }
   }
 
+  function renderBillCardHtml(bill, useGlobalActions) {
+    const remaining = Math.max(0, roundMoney(Number(bill.remainingDue) || 0));
+    const paid = Math.max(0, roundMoney(Number(bill.paidAmount) || 0));
+    const billAmt = Math.max(0, roundMoney(Number(bill.billTotal) || 0));
+    const grandTotal = Math.max(0, roundMoney(Number(bill.grandTotal) || 0));
+    const dueClass = remaining > 0 ? "is-due" : "is-paid";
+    const idAttr = esc(bill.id);
+    const actionsHtml = useGlobalActions
+      ? '<button type="button" class="bg-hist-btn is-view" data-action="bill-view" data-id="' + idAttr + '">View</button>' +
+        '<button type="button" class="bg-hist-btn is-print" data-action="bill-print" data-id="' + idAttr + '">Print</button>' +
+        '<button type="button" class="bg-hist-btn is-pdf" data-action="bill-pdf" data-id="' + idAttr + '">PDF</button>' +
+        '<button type="button" class="bg-hist-btn is-danger" data-action="bill-delete" data-id="' + idAttr + '">Delete</button>'
+      : '<button type="button" class="bg-hist-btn is-view" data-bg-hist-view="' + idAttr + '">View</button>' +
+        '<button type="button" class="bg-hist-btn is-print" data-bg-hist-print="' + idAttr + '">Print</button>' +
+        '<button type="button" class="bg-hist-btn is-pdf" data-bg-hist-pdf="' + idAttr + '">PDF</button>' +
+        '<button type="button" class="bg-hist-btn is-danger" data-bg-hist-del="' + idAttr + '">Delete</button>';
+
+    return (
+      '<article class="bg-hist-item">' +
+        '<div class="bg-hist-main">' +
+          '<div class="bg-hist-top">' +
+            '<strong class="bg-hist-inv">' + esc(bill.invoiceNo) + "</strong>" +
+            '<strong class="bg-hist-amt">₹' + fmtNum(grandTotal) + "</strong>" +
+          "</div>" +
+          '<div class="bg-hist-sub">' +
+            '<span class="bg-hist-cust">' + esc(bill.customerName || "Walk-in Customer") + "</span>" +
+            '<span class="bg-hist-datetime">' + esc(bill.dateStr || "") + (bill.timeStr ? " · " + esc(bill.timeStr) : "") + "</span>" +
+          "</div>" +
+          '<div class="bg-hist-meta">' +
+            '<div class="bg-hist-stat"><span class="bg-hist-lbl">Bill</span><strong class="bg-hist-val">₹' + fmtNum(billAmt) + "</strong></div>" +
+            '<div class="bg-hist-stat"><span class="bg-hist-lbl">Paid</span><strong class="bg-hist-val is-paid">₹' + fmtNum(paid) + "</strong></div>" +
+            '<div class="bg-hist-stat"><span class="bg-hist-lbl">Due</span><strong class="bg-hist-val ' + dueClass + '">₹' + fmtNum(remaining) + "</strong></div>" +
+          "</div>" +
+        "</div>" +
+        '<div class="bg-hist-actions">' + actionsHtml + "</div>" +
+      "</article>"
+    );
+  }
+
   function renderHistory() {
     const listEl = document.getElementById("bg-history-list");
     const countEl = document.getElementById("bg-history-count");
@@ -688,34 +770,7 @@
       return;
     }
 
-    listEl.innerHTML = bills.map((bill) => {
-      const dueClass = (Number(bill.remainingDue) || 0) > 0 ? "text-red" : "text-green";
-      return (
-        '<div class="bg-hist-item">' +
-          '<div class="bg-hist-main">' +
-            '<div class="bg-hist-top">' +
-              '<strong class="bg-hist-inv">' + esc(bill.invoiceNo) + "</strong>" +
-              '<strong class="bg-hist-amt">₹' + fmtNum(bill.grandTotal) + "</strong>" +
-            "</div>" +
-            '<div class="bg-hist-sub">' +
-              '<span>' + esc(bill.customerName || "Walk-in Customer") + "</span>" +
-              '<span>' + esc(bill.dateStr || "") + (bill.timeStr ? " · " + esc(bill.timeStr) : "") + "</span>" +
-            "</div>" +
-            '<div class="bg-hist-meta">' +
-              '<span>Bill: ₹' + fmtNum(bill.billTotal) + "</span>" +
-              '<span>Paid: ₹' + fmtNum(bill.paidAmount) + "</span>" +
-              '<span class="' + dueClass + '">Due: ₹' + fmtNum(Math.max(0, Number(bill.remainingDue) || 0)) + "</span>" +
-            "</div>" +
-          "</div>" +
-          '<div class="bg-hist-actions">' +
-            '<button type="button" class="bg-hist-btn" data-bg-hist-view="' + esc(bill.id) + '">View</button>' +
-            '<button type="button" class="bg-hist-btn" data-bg-hist-print="' + esc(bill.id) + '">Print</button>' +
-            '<button type="button" class="bg-hist-btn" data-bg-hist-pdf="' + esc(bill.id) + '">PDF</button>' +
-            '<button type="button" class="bg-hist-btn is-danger" data-bg-hist-del="' + esc(bill.id) + '">Delete</button>' +
-          "</div>" +
-        "</div>"
-      );
-    }).join("");
+    listEl.innerHTML = bills.map((bill) => renderBillCardHtml(bill, false)).join("");
   }
 
   function isMobileDevice() {
@@ -1459,13 +1514,19 @@
     draft.dateStr = parts.dateStr;
     draft.timeStr = parts.timeStr;
 
+    // Ensure unique customer-based invoice number right before saving
+    const existingSet = new Set(b.getBills().map((x) => String(x.invoiceNo || "").toUpperCase()));
+    if (!draft.invoiceNo || existingSet.has(String(draft.invoiceNo).toUpperCase())) {
+      draft.invoiceNo = generateInvoiceNumber(draft.customerName, now);
+    }
+
     const billRecord = buildBillSnapshot();
     draft.savedBillId = billRecord.id;
 
     b.saveBillAndUpdateDue(billRecord);
 
     // Prepare next invoice number while keeping customer updated due visible
-    draft.invoiceNo = generateInvoiceNumber();
+    draft.invoiceNo = generateInvoiceNumber(draft.customerName, new Date());
     draft.items = [];
     draft.extraDiscount = 0;
     draft.paidAmount = 0;
@@ -1488,6 +1549,41 @@
     openInvoiceExportModal(bill);
   }
 
+  function openDeleteBillModal(bill) {
+    const b = bridge();
+    if (!b || !bill) return;
+    b.openModal(
+      "Delete Invoice?",
+      '<div class="bg-del-modal">' +
+        '<div class="bg-del-warn-icon" aria-hidden="true">⚠</div>' +
+        '<div class="bg-del-inv-box">' +
+          '<span class="bg-del-inv-label">Invoice</span>' +
+          '<strong class="bg-del-inv-code">' + esc(bill.invoiceNo) + "</strong>" +
+          '<small class="bg-del-inv-cust">' + esc(bill.customerName || "Walk-in Customer") + " · ₹" + fmtNum(bill.grandTotal) + "</small>" +
+        "</div>" +
+        '<p class="bg-del-warn-text">This action cannot be undone. Customer account transactions will remain unchanged.</p>' +
+        '<div class="bg-del-actions">' +
+          '<button type="button" class="bg-del-cancel-btn" id="bg-del-cancel">Cancel</button>' +
+          '<button type="button" class="bg-del-confirm-btn" id="bg-del-confirm">Delete Invoice</button>' +
+        "</div>" +
+      "</div>",
+      true
+    );
+    const cancelBtn = document.getElementById("bg-del-cancel");
+    const confirmBtn = document.getElementById("bg-del-confirm");
+    if (cancelBtn) {
+      cancelBtn.addEventListener("click", () => b.closeModal());
+      setTimeout(() => cancelBtn.focus(), 50);
+    }
+    if (confirmBtn) {
+      confirmBtn.addEventListener("click", () => {
+        b.deleteBillById(bill.id);
+        b.closeModal();
+        renderHistory();
+      });
+    }
+  }
+
   function bindEvents(root) {
     const custSearch = root.querySelector("#bg-customer-search");
     const custDropdown = root.querySelector("#bg-customer-dropdown");
@@ -1507,6 +1603,7 @@
       draft.customerPhone = "";
       draft.customerAddress = "";
       draft.previousDue = 0;
+      draft.invoiceNo = generateInvoiceNumber("");
       custSearch.value = "";
       custDropdown.hidden = true;
       renderCustomerCard();
@@ -1538,6 +1635,7 @@
       const t = event.target;
       if (t.id === "bg-walkin-name") {
         draft.customerName = t.value;
+        updateDraftInvoicePrefix(draft.customerName);
         renderCalculationsAndPreview();
         return;
       }
@@ -1576,6 +1674,7 @@
           draft.customerPhone = party.phone || "";
           draft.customerAddress = party.address || party.village || "";
           draft.previousDue = getSelectedCustomerDue(party.id);
+          draft.invoiceNo = generateInvoiceNumber(party.name);
           custSearch.value = party.name;
           custDropdown.hidden = true;
           renderCustomerCard();
@@ -1717,11 +1816,8 @@
       const hDelBtn = target.closest("[data-bg-hist-del]");
       if (hDelBtn) {
         const billId = hDelBtn.dataset.bgHistDel;
-        const b = bridge();
-        if (b && window.confirm("Delete this bill from history? (Customer account transactions remain unchanged.)")) {
-          b.deleteBillById(billId);
-          renderHistory();
-        }
+        const bill = bridge() ? bridge().getBills().find((x) => x.id === billId) : null;
+        if (bill) openDeleteBillModal(bill);
       }
     });
 
@@ -1747,7 +1843,18 @@
     renderHistory();
   }
 
+  function findBillById(billId) {
+    const b = bridge();
+    if (!b || !billId) return null;
+    return b.getBills().find((x) => x.id === billId) || null;
+  }
+
   window.MHBillGenerator = {
-    onRender
+    onRender,
+    renderBillCardHtml: (bill) => renderBillCardHtml(bill, true),
+    viewBillById: (id) => { const bill = findBillById(id); if (bill) openBillViewModal(bill); },
+    printBillById: (id) => { const bill = findBillById(id); if (bill) printOrPdfInvoice(bill, false); },
+    pdfBillById: (id) => { const bill = findBillById(id); if (bill) printOrPdfInvoice(bill, true); },
+    deleteBillPromptById: (id) => { const bill = findBillById(id); if (bill) openDeleteBillModal(bill); }
   };
 })();

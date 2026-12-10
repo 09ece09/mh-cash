@@ -775,9 +775,42 @@
       runningBalances.set(tx.id, running);
     });
 
-    const ordered = txSortOrder === "asc" ? chronological : chronological.slice().reverse();
+    const normName = String(party.name || "").trim().toLowerCase();
+    const matchedBills = (Array.isArray(state.bills) ? state.bills : []).filter((bill) => {
+      if (!bill) return false;
+      if (bill.customerId && bill.customerId === party.id) return true;
+      const bName = String(bill.customerName || "").trim().toLowerCase();
+      return Boolean(normName) && bName === normName;
+    });
 
-    const txTimeline = ordered.length ? '<div class="timeline-list">' + ordered.map(({ tx }, idx) => {
+    const unifiedChronological = chronological.map((entry, idx) => ({
+      kind: "tx",
+      time: entry.time,
+      tie: idx,
+      tx: entry.tx
+    })).concat(
+      (window.MHBillGenerator && typeof window.MHBillGenerator.renderBillCardHtml === "function" ? matchedBills : []).map((bill, bIdx) => ({
+        kind: "bill",
+        time: new Date(bill.createdAt || 0).getTime() || 0,
+        tie: 100000 + bIdx,
+        bill
+      }))
+    );
+
+    const unifiedOrdered = unifiedChronological.slice().sort((a, b) =>
+      txSortOrder === "asc"
+        ? ((a.time - b.time) || (a.tie - b.tie))
+        : ((b.time - a.time) || (b.tie - a.tie))
+    );
+
+    const txTimeline = unifiedOrdered.length ? '<div class="timeline-list">' + unifiedOrdered.map((entry, idx) => {
+      if (entry.kind === "bill") {
+        return '<div class="timeline-item is-bill" style="--tx-delay:' + Math.min(idx, 8) * 35 + 'ms">' +
+          '<div class="timeline-rail" aria-hidden="true"><span class="timeline-dot"></span><span class="timeline-line"></span></div>' +
+          '<div class="timeline-bill-wrap">' + window.MHBillGenerator.renderBillCardHtml(entry.bill) + '</div>' +
+        '</div>';
+      }
+      const tx = entry.tx;
       const txBalance = runningBalances.get(tx.id) || 0;
       const isTxDue = tx.type === "GAVE";
       const balPrefix = txBalance < 0 ? "Balance: " + money(txBalance) : (txBalance > 0 ? "Advance: " + money(txBalance) : "Balance: ₹0");
@@ -885,7 +918,7 @@
               '<button class="timeline-sort-btn" type="button" data-action="toggle-tx-sort" aria-label="Toggle transaction sort order">' +
                 (txSortOrder === "desc" ? "Latest first ↓" : "Oldest first ↑") +
               '</button>' +
-              '<span class="timeline-count">' + ordered.length + (ordered.length === 1 ? " entry" : " entries") + '</span>' +
+              '<span class="timeline-count">' + unifiedOrdered.length + (unifiedOrdered.length === 1 ? " entry" : " entries") + '</span>' +
             '</div>' +
           '</div>' +
           txTimeline +
@@ -1789,6 +1822,18 @@
         break;
       case "new-ledger": openNewLedgerForm(); break;
       case "switch-ledger": switchLedger(target.dataset.id); break;
+      case "bill-view":
+        if (window.MHBillGenerator) window.MHBillGenerator.viewBillById(target.dataset.id);
+        break;
+      case "bill-print":
+        if (window.MHBillGenerator) window.MHBillGenerator.printBillById(target.dataset.id);
+        break;
+      case "bill-pdf":
+        if (window.MHBillGenerator) window.MHBillGenerator.pdfBillById(target.dataset.id);
+        break;
+      case "bill-delete":
+        if (window.MHBillGenerator) window.MHBillGenerator.deleteBillPromptById(target.dataset.id);
+        break;
       case "close-modal": closeModal(); break;
       default: break;
     }
@@ -2309,37 +2354,42 @@
     closeModal,
     saveBillAndUpdateDue: (billRecord) => {
       if (!Array.isArray(state.bills)) state.bills = [];
+      let party = billRecord.customerId
+        ? state.parties.find((p) => p.id === billRecord.customerId)
+        : null;
+      if (!party && billRecord.customerName) {
+        const normBillName = String(billRecord.customerName).trim().toLowerCase();
+        party = state.parties.find((p) => String(p.name || "").trim().toLowerCase() === normBillName) || null;
+        if (party) billRecord.customerId = party.id;
+      }
       state.bills.unshift(billRecord);
 
-      if (billRecord.customerId) {
-        const party = state.parties.find((p) => p.id === billRecord.customerId);
-        if (party) {
-          if (!Array.isArray(party.transactions)) party.transactions = [];
-          const now = billRecord.createdAt || new Date().toISOString();
-          const itemNames = (billRecord.items || []).map((i) => i.name + " x" + i.qty).join(", ");
-          const billNet = roundMoney(billRecord.billTotal);
-          const paidAmt = roundMoney(billRecord.paidAmount);
+      if (party) {
+        if (!Array.isArray(party.transactions)) party.transactions = [];
+        const now = billRecord.createdAt || new Date().toISOString();
+        const itemNames = (billRecord.items || []).map((i) => i.name + " x" + i.qty).join(", ");
+        const billNet = roundMoney(billRecord.billTotal);
+        const paidAmt = roundMoney(billRecord.paidAmount);
 
-          if (billNet > 0) {
-            party.transactions.push({
-              id: makeId("tx"),
-              type: "GAVE",
-              amount: billNet,
-              note: "Bill " + billRecord.invoiceNo + (itemNames ? " · " + itemNames.slice(0, 120) : ""),
-              timestamp: now
-            });
-          }
-          if (paidAmt > 0) {
-            party.transactions.push({
-              id: makeId("tx"),
-              type: "GOT",
-              amount: paidAmt,
-              note: "Bill " + billRecord.invoiceNo + " paid (" + (billRecord.paymentMethod || "Cash") + ")",
-              timestamp: now
-            });
-          }
-          party.updatedAt = now;
+        if (billNet > 0) {
+          party.transactions.push({
+            id: makeId("tx"),
+            type: "GAVE",
+            amount: billNet,
+            note: "Bill " + billRecord.invoiceNo + (itemNames ? " · " + itemNames.slice(0, 120) : ""),
+            timestamp: now
+          });
         }
+        if (paidAmt > 0) {
+          party.transactions.push({
+            id: makeId("tx"),
+            type: "GOT",
+            amount: paidAmt,
+            note: "Bill " + billRecord.invoiceNo + " paid (" + (billRecord.paymentMethod || "Cash") + ")",
+            timestamp: now
+          });
+        }
+        party.updatedAt = now;
       }
 
       commitChange("Bill " + billRecord.invoiceNo + " saved & synced.");
